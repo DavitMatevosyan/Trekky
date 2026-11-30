@@ -54,6 +54,9 @@ jobs:
       # TREK-91: the token usage tool, checked the same way.
       - name: Token usage tool (types + tests)
         run: npx tsc -p ../tools/token-usage && node --test ../tools/token-usage/usage.test.ts
+      # TREK-92: the quiet verification runner, checked the same way.
+      - name: Verify tool (types + tests)
+        run: npx tsc -p ../tools/verify && node --test ../tools/verify/verify.test.ts
 
   images:
     name: Docker images (build)
