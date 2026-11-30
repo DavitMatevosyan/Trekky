@@ -16,4 +16,7 @@ internal enum MemberChangeOutcome
 
     /// <summary><c>If-Match</c> does not match the member's current version; the result carries the latest.</summary>
     Stale,
+
+    /// <summary>The member is a bot and the role is Owner, which only people hold (TREK-49).</summary>
+    BotCannotBeOwner,
 }

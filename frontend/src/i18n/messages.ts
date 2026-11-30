@@ -71,6 +71,41 @@ export const messages = {
       `Remove ${name} from your organization? They are signed out at once and can no longer log in. Their past work keeps their name.`,
     removed: (name: string) => `${name} was removed from your organization.`,
   },
+  /** Bot members and their client credentials (TREK-49). */
+  bots: {
+    formTitle: 'Add a bot',
+    intro:
+      'A bot is a member that works through the API with its own client credentials, for example the Claude agent. It follows the same roles and workflow as people.',
+    name: 'Name',
+    role: 'Role',
+    submit: 'Add bot',
+    submitting: 'Adding…',
+    created: (name: string) => `Bot ${name} added. Copy its secret now: it is shown only once.`,
+    issued: (name: string) => `New secret for ${name}. Copy it now: it is shown only once. The old secret no longer works.`,
+    credentialsTitle: (name: string) => `Credentials for ${name}`,
+    clientId: 'Client ID',
+    clientSecret: 'Client secret',
+    tokenUrl: 'Token URL',
+    tokenHint:
+      'Request a token with grant_type=client_credentials and this client ID and secret. Trekky keeps only a hash of the secret, so it can’t be shown again; if it is lost, issue a new one.',
+    copy: 'Copy',
+    copied: 'Copied',
+    copyLabel: (what: string) => `Copy ${what}`,
+    copiedLabel: (what: string) => `Copied ${what}`,
+    dismiss: 'I’ve stored the secret',
+    clientIdOf: (clientId: string) => `Client ID ${clientId}`,
+    noSecret: 'Secret revoked',
+    newSecret: 'New secret',
+    issuing: 'Issuing…',
+    newSecretLabel: (name: string) => `New secret for ${name}`,
+    confirmNewSecret: (name: string) => `Give ${name} a new secret? Its current secret and tokens stop working at once.`,
+    revokeSecret: 'Revoke secret',
+    revoking: 'Revoking…',
+    revokeSecretLabel: (name: string) => `Revoke the secret of ${name}`,
+    confirmRevokeSecret: (name: string) =>
+      `Revoke the secret of ${name}? It gets no more tokens and its tokens stop working. It stays a member, and you can issue a new secret later.`,
+    revoked: (name: string) => `The secret of ${name} was revoked.`,
+  },
   /** Sending and managing invites (TREK-47). */
   invites: {
     formTitle: 'Invite people',

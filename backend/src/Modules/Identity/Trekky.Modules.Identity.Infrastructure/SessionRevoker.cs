@@ -18,7 +18,12 @@ internal sealed class SessionRevoker(
     {
         ArgumentNullException.ThrowIfNull(user);
         await RevokeTokensAsync(user, cancellationToken);
-        await users.UpdateSecurityStampAsync(user);
+
+        // A bot (TREK-49) has no session cookie to end, and no email for Identity's validator to accept.
+        if (!user.IsBot)
+        {
+            await users.UpdateSecurityStampAsync(user);
+        }
     }
 
     /// <summary>

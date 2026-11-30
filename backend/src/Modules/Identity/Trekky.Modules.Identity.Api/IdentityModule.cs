@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Trekky.Modules.Identity.Api.Endpoints;
 using Trekky.Modules.Identity.Application.Accounts;
+using Trekky.Modules.Identity.Application.Bots;
 using Trekky.Modules.Identity.Application.Contracts;
 using Trekky.Modules.Identity.Application.Invites;
 using Trekky.Modules.Identity.Application.Members;
@@ -25,6 +26,7 @@ public sealed class IdentityModule : IModule
         services.AddSingleton<IValidator<CreateInviteRequest>, CreateInviteRequestValidator>();
         services.AddSingleton<IValidator<AcceptInviteRequest>, AcceptInviteRequestValidator>();
         services.AddSingleton<IValidator<ChangeMemberRoleRequest>, ChangeMemberRoleRequestValidator>();
+        services.AddSingleton<IValidator<CreateBotRequest>, CreateBotRequestValidator>();
         services.AddIdentityInfrastructure(configuration);
     }
 
@@ -33,6 +35,7 @@ public sealed class IdentityModule : IModule
         endpoints.MapAuthEndpoints();
         endpoints.MapMemberEndpoints();
         endpoints.MapInviteEndpoints();
+        endpoints.MapBotEndpoints();
     }
 
     public void MapRootEndpoints(IEndpointRouteBuilder endpoints)

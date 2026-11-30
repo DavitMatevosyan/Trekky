@@ -13,7 +13,7 @@ info:
     - A resource in another organization returns 404, never 403.
 
     OAuth endpoints (served by OpenIddict, not described here): `GET /connect/authorize` (authorization code + PKCE),
-    `POST /connect/token` (code exchange, refresh with rotation), `POST /connect/revoke`, `GET /.well-known/openid-configuration`, JWKS. See ADR-0003.
+    `POST /connect/token` (code exchange, refresh with rotation, client credentials for bots: ADR-0036), `POST /connect/revoke`, `GET /.well-known/openid-configuration`, JWKS. See ADR-0003.
 servers:
   - url: http://localhost:5080
     description: Local development
@@ -246,6 +246,11 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422':
+          description: The member is a bot and the role is Owner; a bot is never an Owner (TREK-49).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
     delete:
       tags: [Members]
@@ -253,8 +258,8 @@ paths:
       summary: Remove a member from the organization (TREK-48; Owner, Admin)
       description: >-
         Admins remove Members and Viewers; only an Owner removes Admins and Owners. The last Owner stays. The member's
-        tokens and sessions end at once and they can no longer log in; their name stays on their past work, and their
-        address cannot be invited again for now (ADR-0034). Records `MemberRemoved`.
+        tokens and sessions end at once and they can no longer log in (a bot's client and secret are deleted); their name
+        stays on their past work, and their address cannot be invited again for now (ADR-0034). Records `MemberRemoved`.
       responses:
         '204': { description: Removed. }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -269,6 +274,74 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+
+  /api/v1/bots:
+    post:
+      tags: [Bots]
+      operationId: createBot
+      summary: Add a bot member with its own client-credentials client (TREK-49; Owner, Admin)
+      description: >-
+        Admins add Member and Viewer bots; only an Owner adds Admin bots; a bot is never an Owner (ADR-0036). The secret
+        is returned only here (Cache-Control no-store); Trekky keeps a hash. The bot gets tokens at `/connect/token` with
+        `grant_type=client_credentials`. Records `BotCreated`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBotRequest' }
+      responses:
+        '201':
+          description: The bot member and its credentials.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreatedBot' }
+        '400': { $ref: '#/components/responses/ValidationProblem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Not an Owner or Admin, or an Admin adding an Admin bot.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /api/v1/bots/{userId}/secret:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Bots]
+      operationId: issueBotSecret
+      summary: Give a bot a new secret (TREK-49; Owner, Admin)
+      description: >-
+        The old secret and the bot's tokens stop working at once; also issues a secret again after a revoke. The secret is
+        returned only here. Records `BotSecretIssued`.
+      responses:
+        '200':
+          description: The bot's client id and new secret.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BotSecretIssued' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Not an Owner or Admin, or an Admin managing an Admin bot.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Bots]
+      operationId: revokeBotSecret
+      summary: Revoke a bot's secret (TREK-49; Owner, Admin)
+      description: >-
+        The bot gets no more tokens and its tokens stop working; it stays a member. Revoking a bot without a secret changes
+        nothing. Records `BotSecretRevoked`.
+      responses:
+        '204': { description: Revoked. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Not an Owner or Admin, or an Admin managing an Admin bot.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/v1/invites:
     get:
@@ -1264,7 +1337,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         displayName: { type: string }
-        email: { type: string, format: email }
+        email: { type: [string, 'null'], format: email, description: 'null for a bot (TREK-49).' }
     Member:
       type: object
       required: [user, role, kind, etag]
@@ -1274,8 +1347,36 @@ components:
         kind:
           type: string
           enum: [person, bot]
-          description: Bots come with TREK-49; until then every member is a person.
+          description: A bot (TREK-49) has no email and carries `bot`.
         etag: { type: string, description: 'Send in If-Match to change this member''s role (TREK-48).' }
+        bot:
+          oneOf:
+            - $ref: '#/components/schemas/MemberBot'
+            - type: 'null'
+    MemberBot:
+      type: object
+      required: [clientId, hasSecret]
+      properties:
+        clientId: { type: string, description: 'bot-<user id, 32 hex>; the client id for /connect/token.' }
+        hasSecret: { type: boolean, description: 'False after a revoke, until a new secret is issued.' }
+    CreateBotRequest:
+      type: object
+      required: [displayName]
+      properties:
+        displayName: { type: string, maxLength: 80 }
+        role: { type: string, enum: [admin, member, viewer], default: member }
+    BotSecretIssued:
+      type: object
+      required: [clientId, clientSecret]
+      properties:
+        clientId: { type: string }
+        clientSecret: { type: string, description: '43 base64url characters, shown once.' }
+    CreatedBot:
+      type: object
+      required: [member, credentials]
+      properties:
+        member: { $ref: '#/components/schemas/Member' }
+        credentials: { $ref: '#/components/schemas/BotSecretIssued' }
     ChangeMemberRoleRequest:
       type: object
       required: [role]

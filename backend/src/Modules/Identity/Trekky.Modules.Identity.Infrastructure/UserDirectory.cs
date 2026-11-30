@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using OpenIddict.EntityFrameworkCore.Models;
 using Trekky.Modules.Identity.Application.Contracts;
 using Trekky.Modules.Identity.Application.Members;
 using Trekky.Modules.Identity.Persistence;
@@ -20,13 +21,29 @@ internal sealed class UserDirectory(IdentityDbContext db, ITenantContext tenant)
         var members = await db.Memberships
             .AsNoTracking()
             .Where(m => m.OrgId == orgId && m.RemovedAt == null)
-            .Join(db.Users, m => m.UserId, u => u.Id, (m, u) => new { u.Id, u.DisplayName, u.Email, m.Role, m.Version })
+            .Join(db.Users, m => m.UserId, u => u.Id, (m, u) => new { u.Id, u.DisplayName, u.Email, u.IsBot, m.Role, m.Version })
             .ToListAsync(cancellationToken);
+
+        // Which bots have a client, and so a secret, now (TREK-49): one query for all of them.
+        var botClientIds = members.Where(m => m.IsBot).Select(m => BotClient.ClientIdFor(m.Id)).ToList();
+        var withSecret = botClientIds.Count == 0
+            ? []
+            : (await db.Set<OpenIddictEntityFrameworkCoreApplication<Guid>>()
+                .AsNoTracking()
+                .Where(a => a.ClientId != null && botClientIds.Contains(a.ClientId))
+                .Select(a => a.ClientId!)
+                .ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.Ordinal);
+
         return members
             .OrderBy(m => m.DisplayName, StringComparer.InvariantCultureIgnoreCase)
             .ThenBy(m => m.Id)
-            // Every member is a person until bots arrive (TREK-49).
-            .Select(m => new Member(new UserRef(m.Id, m.DisplayName, m.Email), m.Role, MemberKinds.Person, MemberVersion.ETagFor(m.Version)))
+            .Select(m => new Member(
+                new UserRef(m.Id, m.DisplayName, m.Email),
+                m.Role,
+                m.IsBot ? MemberKinds.Bot : MemberKinds.Person,
+                MemberVersion.ETagFor(m.Version),
+                m.IsBot ? new MemberBot(BotClient.ClientIdFor(m.Id), withSecret.Contains(BotClient.ClientIdFor(m.Id))) : null))
             .ToList();
     }
 

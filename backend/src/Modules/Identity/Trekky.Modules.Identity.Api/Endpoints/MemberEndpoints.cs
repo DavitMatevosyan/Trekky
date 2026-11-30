@@ -22,6 +22,7 @@ internal static class MemberEndpoints
         "Your organization needs at least one Owner. Make someone else an Owner first.";
     internal const string NotFoundMessage = "There is no such member in your organization.";
     internal const string StaleMessage = "This member was changed since you loaded the page. Their latest role is shown.";
+    internal const string BotCannotBeOwnerMessage = "A bot cannot be an Owner. Give it the Admin role instead.";
 
     public static IEndpointRouteBuilder MapMemberEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -40,12 +41,13 @@ internal static class MemberEndpoints
             .WithSummary("Change a member's role (TREK-48)")
             .WithDescription(
                 "Admins change Members and Viewers; only an Owner makes or removes Admins and Owners (403). The last Owner " +
-                "keeps the role (409). Needs If-Match with the member's etag (428, 412). The member's tokens are revoked, so " +
-                "their next request signs in again with the new role. Records MemberRoleChanged.")
+                "keeps the role (409). A bot cannot be an Owner (422). Needs If-Match with the member's etag (428, 412). The " +
+                "member's tokens are revoked, so their next request signs in again with the new role. Records MemberRoleChanged.")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status428PreconditionRequired);
 
         members.MapDelete("/{userId:guid}", RemoveAsync)
@@ -54,7 +56,8 @@ internal static class MemberEndpoints
             .WithSummary("Remove a member from the organization (TREK-48)")
             .WithDescription(
                 "Admins remove Members and Viewers; only an Owner removes Admins and Owners (403). The last Owner stays " +
-                "(409). The member's tokens and sessions end at once; their name stays on their past work. Records MemberRemoved.")
+                "(409). The member's tokens and sessions end at once (a bot's client and secret too); their name stays on their " +
+                "past work. Records MemberRemoved.")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -125,6 +128,7 @@ internal static class MemberEndpoints
         MemberChangeOutcome.RoleNotAllowed => Problem("Role not allowed", RoleNotAllowedMessage, StatusCodes.Status403Forbidden),
         MemberChangeOutcome.LastOwner => Problem("Last Owner", LastOwnerMessage, StatusCodes.Status409Conflict),
         MemberChangeOutcome.Stale => Problem("Changed elsewhere", StaleMessage, StatusCodes.Status412PreconditionFailed),
+        MemberChangeOutcome.BotCannotBeOwner => Problem("Bots cannot be Owners", BotCannotBeOwnerMessage, StatusCodes.Status422UnprocessableEntity),
         _ => throw new InvalidOperationException($"No problem response for {outcome}."),
     };
 
