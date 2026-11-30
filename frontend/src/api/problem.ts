@@ -10,6 +10,14 @@ export interface ProblemDetails {
   conflictingChildKeys?: string[]
   /** Work item workflow (422): the statuses the item can move to now. */
   allowedTransitions?: string[]
+  /** Doc drafts (409): you already have a draft of this doc (TREK-76). */
+  draftId?: string
+  /** Doc submit (409): `docChanged` when the doc changed on GitHub, `branchMissing` when the docs branch is gone. */
+  reason?: string
+  /** Doc submit (409, `docChanged`): the doc's version on GitHub now; `null` when it was deleted. */
+  currentBlobSha?: string | null
+  /** Doc submit (409, `docChanged`): that version's text; `null` when it was deleted. */
+  currentContent?: string | null
 }
 
 export function asProblem(value: unknown): ProblemDetails {

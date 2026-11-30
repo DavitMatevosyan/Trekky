@@ -20,4 +20,19 @@ internal static class GitHubEventTypes
     /// <c>"installationDisconnected"</c> when its installation was disconnected.
     /// </summary>
     public const string ProjectRepositoryUnlinked = "ProjectRepositoryUnlinked";
+
+    /// <summary>
+    /// Entity: the project. A user created or saved a draft of a doc (TREK-76). Payload:
+    /// <c>{ "draftId": "…", "path": "guide/setup.md", "baseBlobSha": "…" | null }</c>; the text stays out of the event.
+    /// </summary>
+    public const string DocDraftSaved = "DocDraftSaved";
+
+    /// <summary>Entity: the project. A user discarded a draft. Payload: as <see cref="DocDraftSaved"/>.</summary>
+    public const string DocDraftDiscarded = "DocDraftDiscarded";
+
+    /// <summary>
+    /// Entity: the project. A draft was submitted as a pull request. Payload: <c>{ "draftId", "path", "branch",
+    /// "pullRequest": 42, "pullRequestUrl": "https://github.com/…", "summary" }</c>.
+    /// </summary>
+    public const string DocEditSubmitted = "DocEditSubmitted";
 }

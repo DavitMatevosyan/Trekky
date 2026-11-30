@@ -1,4 +1,4 @@
-import { buildDocTree, defaultDoc, docRoute, resolveDocTarget, type DocsLocation } from './docPaths.ts'
+import { buildDocTree, defaultDoc, docRoute, newDocPath, resolveDocTarget, type DocsLocation } from './docPaths.ts'
 
 const location: DocsLocation = { repository: 'acme/handbook', branch: 'dev', docsPath: 'docs/' }
 
@@ -89,5 +89,19 @@ describe('defaultDoc', () => {
     expect(defaultDoc([{ path: 'a.md' }, { path: 'guide/README.md' }, { path: 'Readme.md' }])).toBe('Readme.md')
     expect(defaultDoc([{ path: 'index.md' }, { path: 'a.md' }])).toBe('index.md')
     expect(defaultDoc([{ path: 'a.md' }])).toBeNull()
+  })
+})
+
+describe('newDocPath', () => {
+  it.each([
+    ['guide/setup.md', 'guide/setup.md'],
+    ['  notes.markdown ', 'notes.markdown'],
+    ['a b/c.MD', 'a b/c.MD'],
+  ])('keeps %j as %j', (input, path) => {
+    expect(newDocPath(input)).toBe(path)
+  })
+
+  it.each(['', '   ', '/abs.md', '../x.md', 'a/./b.md', 'a//b.md', 'a\\b.md', 'notes.txt', 'folder/'])('refuses %j', (input) => {
+    expect(newDocPath(input)).toBeNull()
   })
 })
