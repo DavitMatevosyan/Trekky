@@ -129,9 +129,48 @@ taken with `node usage.ts` on comparable sessions (or `/context` for the start p
 
 | Task | PR | Measure | Before | After |
 | --- | --- | --- | --- | --- |
-| TREK-92 Trim tool output | | | | |
+| TREK-92 Trim tool output | `TREK-92-quiet-tool-output` | Characters of build, test and CI output Claude reads per run (≈ 4 per token); [details](#trek-92-build-test-and-ci-output) | Green `/verify`: 21.6k. A failing CI check: 111k. A failing local test run: 2.0k (.NET) to 9.7k (Vitest) | Green: 0.5k. Failing CI check: 1.1k. Failing local tests: 0.6k to 1.1k |
 | TREK-93 Model and effort per subagent | | | | |
 | TREK-94 Playwright CLI instead of MCP | | | | |
 | TREK-95 Session habits, lean CLAUDE.md | | | | |
 | TREK-96 Code intelligence plugins | | | | |
 | TREK-97 Token rules for agent orchestration | | | | |
+
+### TREK-92: build, test and CI output
+
+`/verify` and `/trk` now run [tools/verify](../tools/verify/README.md): every command's full output goes to a log
+file, and Claude reads one line per passing step and, for a failure, only the lines needed to fix it. CI failures are
+read with `gh run view --job <id> --log-failed` and summarized the same way.
+
+Measured on 2026-11-28 on this machine: the commands `/verify` ran before (unpiped), against the runner's console
+output, on a green tree and on deliberately broken ones. Every failure summary still names the file, line, test and
+message. The runner's tests check this on the .NET, Vitest and CI logs below and on made-up cases (blank lines and
+"aborted" inside a message, a test host crash, analyzer errors, more failures than the line cap).
+
+| Run | Before (characters) | After (characters) |
+| --- | ---: | ---: |
+| Green `/verify` (backend, frontend; the runner also checks the tools and the API) | 21,612 | about 470 |
+| `dotnet build`, one compile error (MSBuild prints it twice) | 6,897 | 154 |
+| `dotnet test`, two failed tests | 1,990 | 1,075 |
+| Vitest, one failed test (React's `act()` warnings from passing tests made up most of the log) | 9,748 | 599 |
+| ESLint, three problems / `tsc`, two errors | 484 / 243 | 407 / 190 |
+| A failed CI check (Vitest, Testing Library DOM dump; run 46011632179): `gh run view --log` / `--log-failed` | 398,580 / 111,198 | 1,101 |
+
+What this means against the baseline: build, test and CI output was 0.33% of all input tokens (3.8M of 1,152M), and
+its average output was about 184 tokens per call, because Claude Code shortens long outputs and earlier sessions
+often piped them through `tail`. The saving per session is small. The runner is still worth having for the cases the
+history hides: a failing CI check that would otherwise put ~28k tokens into the context for the rest of the session,
+and a red `/verify` whose error sits outside a `tail`. Check the Bash build, test and CI rows of
+`node usage.ts --trk <n>` for the next TRKs to confirm they stay small.
+
+Not done, and why:
+
+- **No PreToolUse hook that rewrites test commands.** The skills call the runner, and a full raw run is now an
+  exception. A hook that silently changes the command Claude asked for would make a failing run harder to understand,
+  and the 0.33% share does not pay for that.
+- **rtk (Rust Token Killer) not adopted.** It only filters Bash output, not Read or Grep. All Bash and PowerShell
+  output together is 7.9% of input, so even removing all of it would save under 8%. Most of that is file reading
+  through `cat` and `sed` (28% of carried tool tokens), where rtk's compression changes the text Claude later has to
+  match exactly in Edit. Build, test and CI output, the part it shortens safely, is now handled by the runner. It was
+  evaluated from these transcript numbers, without installing the unaudited binary (TREK-90: only adopt what a
+  measurement justifies). Reading files with Read and a line range instead of `cat` is the larger lever (TREK-95).

@@ -24,6 +24,7 @@ desktop/                 Trekky for Windows: Tauri 2 shell around the web app, M
 docs/adr/                ADRs (template: 0000-template.md)
 tools/notion-import/     One-off import of the Notion task list into Trekky (TRK-21); Node, no dependencies
 tools/token-usage/       Claude token usage per TRK from local session transcripts (TREK-91, docs/token-usage.md); Node
+tools/verify/            Quiet runner for /verify and CI failure summaries (TREK-92); Node, no dependencies
 postman/                 Postman collection for manual API testing (ADR-0008)
 docker-compose.yml       Postgres 17, Mailpit (local only)
 docker/postgres/init/    Creates trekky_owner / trekky_app roles (local dev, tests and production)
@@ -33,6 +34,8 @@ deploy/                  Production Compose for the home host (ADR-0015): Caddy 
 ## Commands
 
 ```bash
+node tools/verify/run.ts                   # all local checks, quiet: full logs to files, only failures printed (TREK-92)
+node tools/verify/run.ts ci <PR> --wait    # a PR's CI checks; failing steps only. Prefer both over the raw commands below
 docker compose up -d                       # infra (copy .env.example to .env first)
 
 cd backend

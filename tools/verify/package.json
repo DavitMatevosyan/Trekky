@@ -1,0 +1,12 @@
+{
+  "name": "trekky-verify",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "description": "Quiet local verification and CI failure summaries for Claude Code sessions (TREK-92). Node 22.18 or later, no dependencies.",
+  "scripts": {
+    "verify": "node run.ts",
+    "test": "node --test verify.test.ts"
+  }
+}

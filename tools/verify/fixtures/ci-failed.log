@@ -1,0 +1,91 @@
+Frontend (lint + test + build)	Run npm test	﻿2026-11-27T13:58:16.9454965Z ##[group]Run npm test
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:16.9455202Z ^[[36;1mnpm test^[[0m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:16.9484244Z shell: /usr/bin/bash -e {0}
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:16.9484467Z ##[endgroup]
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:17.0355957Z 
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:17.0356306Z > trekky-web@0.1.0 test
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:17.0356664Z > vitest run
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:17.0356802Z 
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:17.3353168Z 
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:17.3354723Z ^[[1m^[[30m^[[46m RUN ^[[49m^[[39m^[[22m ^[[36mv5.0.3 ^[[39m^[[90m/home/runner/work/Trekky/Trekky/frontend^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:17.3355751Z 
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:19.3941861Z ^[[90mstderr^[[2m | src/pages/WorkItemPage.test.tsx^[[2m > ^[[22m^[[2mWorkItemPage^[[2m > ^[[22m^[[2mopens a child from its title, with the whole row as one link, keeping the way back
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1831121Z ^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m^[[1m^[[41m Failed Tests 1 ^[[49m^[[22m^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1832236Z 
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1833598Z ^[[41m^[[1m FAIL ^[[22m^[[49m src/pages/DocsPage.test.tsx^[[2m > ^[[22mDocsPage^[[2m > ^[[22mloads images from the docs folder through the API and never loads remote ones
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1834981Z ^[[31m^[[1mTestingLibraryElementError^[[22m^[[39m: Unable to find role="img" and name "Flow"
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1835459Z 
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1835670Z Ignored nodes: comments, script, style
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1836558Z   ^[[33mclass^[[39m=^[[32m"grid min-w-0 content-start gap-4"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1837004Z ^[[36m>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1837291Z   ^[[36m<div^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1837644Z     ^[[33mclass^[[39m=^[[32m"grid gap-1"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1838007Z   ^[[36m>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1838324Z     ^[[36m<nav^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1838996Z       ^[[33maria-label^[[39m=^[[32m"Breadcrumb"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1839392Z     ^[[36m>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1839845Z       ^[[36m<ol^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1840521Z         ^[[33mclass^[[39m=^[[32m"flex flex-wrap items-center gap-1 text-sm text-muted-foreground"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1841121Z       ^[[36m>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1841408Z         ^[[36m<li>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1841712Z           ^[[36m<a^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1842228Z             ^[[33mclass^[[39m=^[[32m"underline-offset-4 hover:underline"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1842802Z             ^[[33mdata-discover^[[39m=^[[32m"true"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1843283Z             ^[[33mhref^[[39m=^[[32m"/TRK/docs"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1843663Z           ^[[36m>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1843967Z             ^[[0mDocs^[[0m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1844294Z           ^[[36m</a>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1844587Z         ^[[36m</li>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1844873Z         ^[[36m<li^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1845339Z           ^[[33mclass^[[39m=^[[32m"flex items-center gap-1"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1845787Z         ^[[36m>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1846087Z           ^[[36m<span^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1846500Z             ^[[33maria-hidden^[[39m=^[[32m"true"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1846885Z           ^[[36m>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1847174Z             ^[[0m/^[[0m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1847469Z           ^[[36m</span>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1847807Z           ^[[36m<span^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1848195Z             ^[[33maria-current^[[39m=^[[32m"page"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1848686Z             ^[[33mclass^[[39m=^[[32m"text-foreground"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1849106Z           ^[[36m>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1849422Z             ^[[0mREADME.md^[[0m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1849901Z           ^[[36m</span>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1850235Z         ^[[36m</li>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1850537Z       ^[[36m</ol>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1850829Z     ^[[36m</nav>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1851120Z     ^[[36m<div^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1851674Z       ^[[33mclass^[[39m=^[[32m"flex flex-wrap items-center justify-between gap-2"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1852203Z     ^[[36m>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1852483Z       ^[[36m<p^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1852953Z         ^[[33mclass^[[39m=^[[32m"text-sm text-muted-foreground"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1853394Z       ^[[36m>^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1853761Z         ^[[0mLast changed by Ada Lovelace,^[[0m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1854150Z         ^[[0m ^[[0m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1854423Z         ^[[36m<a^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1854879Z           ^[[33mclass^[[39m=^[[32m"underline underline-offset-4"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1855557Z           ^[[33mhref^[[39m=^[[32m"https://github.com/acme/handbook/commit/abc123"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.1856151Z           ^[[33mrel^[[39m=^[[32m"noreferrer"^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2167008Z ^[[90m ^[[2m❯^[[22m waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:^[[2m163:27^[[22m^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2167860Z ^[[90m ^[[2m❯^[[22m node_modules/@testing-library/dom/dist/query-helpers.js:^[[2m86:33^[[22m^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2168574Z ^[[36m ^[[2m❯^[[22m src/pages/DocsPage.test.tsx:^[[2m164:41^[[22m^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2169255Z     ^[[90m162|^[[39m     const article = await screen.findByRole('article')
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2170223Z     ^[[90m163|^[[39m     // An image goes fetch → Blob → FileReader before it renders, whic…
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2171031Z     ^[[90m164|^[[39m     const image = await within(article).findByRole('img', { name: 'Flo…
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2171698Z     ^[[90m   |^[[39m                                         ^[[31m^^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2172402Z     ^[[90m165|^[[39m     expect(image.getAttribute('src')).toMatch(/^data:image\/png;base64…
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2173093Z     ^[[90m166|^[[39m     const [request] = requestsTo(fetchFn, `GET ${docsPath}/image`)
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2173420Z 
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2173679Z ^[[31m^[[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯^[[22m^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2173892Z 
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2173913Z 
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2174382Z ^[[2m Test Files ^[[22m ^[[1m^[[31m1 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m37 passed^[[39m^[[22m^[[90m (38)^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2175195Z ^[[2m      Tests ^[[22m ^[[1m^[[31m1 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m685 passed^[[39m^[[22m^[[90m (686)^[[39m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2175777Z ^[[2m   Start at ^[[22m 13:58:17
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2176521Z ^[[2m   Duration ^[[22m 20.83s^[[2m (tests 53%, environment 27%, import 11%, setup 5%, transform 4%)^[[22m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2176954Z 
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2177527Z ^[[2mEnvironment ^[[22m ^[[33mjsdom was created 38 times^[[39m^[[2m · 15.33s total, 27% of tracked time^[[22m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2179219Z ^[[2m            ^[[22m ^[[2mcreate it once per worker with ^[[22m^[[33mpool: 'vmThreads'^[[39m^[[2m (keeps per-file isolation) or ^[[22m^[[33misolate: false^[[39m^[[2m (shares it across files)^[[22m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2180476Z ^[[2m            ^[[22m ^[[2mlearn more: https://vitest.dev/guide/improving-performance#test-environments^[[22m
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2180887Z 
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2180894Z 
+Frontend (lint + test + build)	Run npm test	2026-11-27T13:58:38.2241909Z ##[error]TestingLibraryElementError: Unable to find role="img" and name "Flow"
