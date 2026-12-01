@@ -6,8 +6,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpenIddict.Validation.AspNetCore;
 using Trekky.Modules.Identity.Application.Accounts;
+using Trekky.Modules.Identity.Application.Bots;
 using Trekky.Modules.Identity.Application.Contracts;
 using Trekky.Modules.Identity.Application.Invites;
+using Trekky.Modules.Identity.Application.Members;
 using Trekky.Modules.Identity.Domain;
 using Trekky.Modules.Identity.Persistence;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -102,9 +104,11 @@ internal static class IdentityServiceCollectionExtensions
                     .SetTokenEndpointUris("connect/token")
                     .SetRevocationEndpointUris("connect/revoke");
 
+                // Client credentials only for bots' clients (TREK-49): the web and desktop clients lack the permission.
                 server
                     .AllowAuthorizationCodeFlow()
                     .AllowRefreshTokenFlow()
+                    .AllowClientCredentialsFlow()
                     .RequireProofKeyForCodeExchange();
 
                 server.RegisterScopes(Scopes.Email, Scopes.Profile, Scopes.OfflineAccess);
@@ -161,6 +165,9 @@ internal static class IdentityServiceCollectionExtensions
         services.AddSingleton<IInviteMailer, SmtpInviteMailer>();
         services.AddSingleton<InviteLinks>();
         services.AddScoped<IInviteService, InviteService>();
+        services.AddScoped<IMemberService, MemberService>();
+        services.AddScoped<IBotService, BotService>();
+        services.AddScoped<BotClients>();
         services.AddScoped<SessionRevoker>();
         services.AddScoped<ConnectHandlers>();
         services.AddHostedService<ClientRegistration>();

@@ -10,6 +10,13 @@ description: Start, implement and finish one Trekky TRK task end to end — bran
 - Use the key Davit gives. "Next TRK" = the lowest unchecked TRK on the Notion task list, or after the TRK-21 switch the next item in To Do on the `TREK` board in Trekky (ADR-0016: its key `TREK-<n>` replaces `TRK-<n>` in the branch, commit and PR below). Never skip ahead or invent a key.
 - Restate the TRK's goal and acceptance criteria in two or three lines. If it is unclear or needs a decision, ask before writing code.
 - Check whether it can build and run on its own. If it depends on a later TRK to be buildable, propose combining them and wait for Davit's yes.
+- Always say which effort level the TRK needs, in one line with the restatement (TREK-93). Only Davit can change the
+  session's level, so add the command (`/effort <level>`) for him to run:
+  - **medium** (the models' default): routine TRKs such as docs, tooling, small UI or API changes that follow an
+    existing pattern, and bug fixes with a clear cause.
+  - **high**: design-heavy TRKs such as a new module or entity, an ADR, a migration, auth, roles, tenancy/RLS, a
+    cross-module contract, or a bug whose cause is unknown.
+  - Never **max** or **xhigh** by default: suggest them only after a high-effort attempt fell short.
 
 ## 2. Branch
 
@@ -29,9 +36,31 @@ Branch from `Trekky/dev`, not local `dev`: merges happen on GitHub, so local `de
 
 ## 4. Verify and review
 
-- Run `/verify`. Fix every failure.
-- Run the `code-reviewer` agent on the diff. Fix every "must fix" finding.
-- After any change, including fixes for review findings, run both again. The tree you commit must be the one that passed. This applies to every push, including later fix commits on an open PR.
+- Run `/verify` (its quiet runner, `node tools/verify/run.ts`). Fix every failure; while fixing, rerun only the failed
+  step or a single test, then the whole runner once more.
+- Run the `code-reviewer` agent on the diff. Fix every "must fix" finding. It runs on Sonnet (its frontmatter).
+- **Risky TRKs also get an Opus review** (Agent tool `model: "opus"`, ADR-0037), in this order:
+  1. Review on Sonnet and fix until it reports no must-fix finding.
+  2. Run one review on Opus on the exact tree to be committed.
+  3. If Opus reports a must-fix finding, fix it, then review the fixed tree on Opus again. Push only after an Opus
+     review with no must-fix finding.
+  4. Later fix commits on the open PR follow the same rule when they touch a risky area.
+
+  Risky means the diff changes:
+  - **who may do what**: policies, roles, token or claim handling, sign-in, the Identity module, OpenIddict;
+  - **tenancy**: `org_id`, RLS, `ITenantContext`, a raw SQL query;
+  - **a migration**;
+  - **money**: anything that bills, calls a paid service or adds a hosted one;
+  - **exposure**: `deploy/` (Caddy, Tailscale Funnel, Compose), CORS, CI workflows and repository secrets, the desktop
+    updater and its signing key, a new or bumped package;
+  - **security**: secrets, crypto, input that reaches SQL, a shell, a file path or HTML;
+  - **the assistant (ADR-0031)**: the Tauri shell starting processes, the MCP server and its tools.
+
+  A new endpoint that only names an existing policy is not risky for that reason alone. Say in the PR's verification
+  section which models reviewed and why.
+- Hand log digging to the `triage` agent (Haiku) when a failure's cause isn't in the runner's summary or a search
+  spans many files: it returns a few lines instead of the raw output.
+- After any change, including fixes for review findings, run both again (and the Opus review for a risky TRK). The tree you commit must be the one that passed. This applies to every push, including later fix commits on an open PR.
 
 ## 5. Commit
 
@@ -46,13 +75,19 @@ git commit -m "TRK-<n>: <what changed and why>" -m "<body: details, trade-offs, 
 
 ## 6. Push and open the PR (ADR-0013)
 
-- Push only if `/verify` passed and the `code-reviewer` agent reported no must-fix findings, both on the exact tree being committed. If anything could not be run, do **not** push; tell Davit what is missing.
+- Push only if `/verify` passed and the `code-reviewer` agent reported no must-fix findings (for a risky TRK, on Opus too, step 4), all on the exact tree being committed. If anything could not be run, do **not** push; tell Davit what is missing.
 - `git push -u Trekky TRK-<n>-<short-description>`: TRK branches (`TRK-<n>-…`) only. Never `dev`, `staging` or `main`, never `--force`, never rewrite commits already on the remote.
 - Open the PR with `gh pr create --repo DavitMatevosyan/Trekky --base dev --head TRK-<n>-<short-description>`. If the PR already exists, the push updates it; use `gh pr edit` to update its description. The description lists what changed, the verification results, and anything Davit should check by hand. It ends with the Claude Code attribution line.
-- Post the manual verification comment (ADR-0012), wait for every required check to be green, then merge it yourself, pinned to the reviewed commit: `gh pr merge <PR> --repo DavitMatevosyan/Trekky --squash --match-head-commit <full 40-character sha of the reviewed commit> --subject "TREK-<n>: <title> (#<PR>)"` (ADR-0023). If GitHub answers with an error, run `git fetch Trekky` and check `git log Trekky/dev` (or `gh pr view <PR> --json state,mergeCommit`) before any retry. Never `--admin`.
-- After the merge: move the `TREK` item to Done in Trekky (or tick the Notion checkbox for old `TRK` keys), and remove the worktree.
+- Wait for CI with `node tools/verify/run.ts ci <PR> --wait` as a background command: it prints nothing while it
+  waits, then one line per check state and, for each red check, only its failing steps' summary (from
+  `gh run view --job <id> --log-failed`; the full log goes to the file it names). Don't use `gh pr checks --watch`
+  (a table on every poll) or `gh run view --log` (the whole run). For a red E2E check, the `playwright-report`
+  artifact's trace says more than the log. When the summary doesn't show the cause, send the `triage` agent to dig.
+- Post the manual verification comment (ADR-0012), wait for every required check to be green, then check `gh pr view <PR> --json state`. If Davit closed the PR, don't merge: stop and ask (ADR-0032). If it is still `OPEN`, merge it yourself, pinned to the reviewed commit: `gh pr merge <PR> --repo DavitMatevosyan/Trekky --squash --match-head-commit <full 40-character sha of the reviewed commit> --subject "TREK-<n>: <title> (#<PR>)"` (ADR-0023). If GitHub answers with an error, run `git fetch Trekky` and check `git log Trekky/dev` (or `gh pr view <PR> --json state,mergeCommit`) before any retry. Never `--admin`.
+- After the merge into `dev`, the `TREK` item is Done. Until TREK-49's bot account exists, tell Davit it is ready to move. For old `TRK` keys, tick the Notion checkbox. Then remove the worktree.
 
-## 7. Promote and deploy (ADR-0023)
+## 7. Stop at `dev` (ADR-0032)
 
-- When `dev` holds finished work: open a PR `dev` → `staging`, merge it with a merge commit once its CI is green, then the same for `staging` → `main`.
-- Deploy `main` to the home host by following "Deploy a new version" in `deploy/README.md`, in the host checkout: list the new migrations and stop for Davit if one drops, renames or rewrites data; take a fresh backup; check out `main`; `up`; check that `migrate` exited 0 and the health endpoint answers.
+- The TRK is finished once it is merged into `dev`. Don't open `dev` → `staging` or `staging` → `main` PRs, deploy `main` to the home host, or tag a desktop release. Promotions stay paused until Davit asks to restart them.
+- In the final report, say that the work is on `dev` only: the home host runs `main`, and installed desktop apps use it as their server.
+- When Davit restarts promotions, ADR-0032 lists what the first promotion must check: the `main..dev` log and diff, new migrations, a fresh backup, then deploy and check.

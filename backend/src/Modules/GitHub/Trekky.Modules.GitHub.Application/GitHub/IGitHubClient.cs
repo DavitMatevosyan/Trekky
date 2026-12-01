@@ -1,3 +1,5 @@
+using Trekky.Modules.GitHub.Domain;
+
 namespace Trekky.Modules.GitHub.Application.GitHub;
 
 /// <summary>
@@ -37,6 +39,72 @@ internal interface IGitHubClient
     /// <summary>What is at <paramref name="path"/> (a folder path without trailing <c>/</c>; empty for the root) on the branch.</summary>
     Task<GitHubPathKind> GetPathKindAsync(
         long installationId, string fullName, string branch, string path, CancellationToken cancellationToken);
+
+    /// <summary>The commit at the tip of <paramref name="branch"/>; <c>null</c> when the branch does not exist.</summary>
+    Task<GitHubCommitInfo?> GetBranchHeadAsync(
+        long installationId, string fullName, string branch, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The SHA of the folder at <paramref name="path"/> (no trailing <c>/</c>; not empty) in commit
+    /// <paramref name="commitSha"/>; <c>null</c> when there is no folder there.
+    /// </summary>
+    Task<string?> GetFolderShaAsync(
+        long installationId, string fullName, string commitSha, string path, CancellationToken cancellationToken);
+
+    /// <summary>Every entry under the tree <paramref name="treeSha"/>, recursively.</summary>
+    Task<GitHubTree> GetTreeAsync(long installationId, string fullName, string treeSha, CancellationToken cancellationToken);
+
+    /// <summary>The bytes of the blob <paramref name="sha"/>.</summary>
+    Task<byte[]> GetBlobAsync(long installationId, string fullName, string sha, CancellationToken cancellationToken);
+
+    /// <summary>The last commit on <paramref name="branch"/> that changed <paramref name="path"/>; <c>null</c> when none did.</summary>
+    Task<GitHubCommitInfo?> GetLastCommitAsync(
+        long installationId, string fullName, string branch, string path, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The bytes of the file at <paramref name="path"/> in commit <paramref name="commitSha"/>, up to
+    /// <paramref name="maxBytes"/>; <c>null</c> when there is no file there or it is larger.
+    /// </summary>
+    Task<byte[]?> GetFileAsync(
+        long installationId, string fullName, string commitSha, string path, int maxBytes, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The blob SHA of the file at <paramref name="path"/> in <paramref name="reference"/> (a branch or commit);
+    /// <c>null</c> when there is no file there (nothing, or a folder).
+    /// </summary>
+    Task<string?> GetFileShaAsync(
+        long installationId, string fullName, string reference, string path, CancellationToken cancellationToken);
+
+    /// <summary>Creates <paramref name="branch"/> at <paramref name="commitSha"/>; <c>false</c> when it already exists.</summary>
+    Task<bool> CreateBranchAsync(
+        long installationId, string fullName, string branch, string commitSha, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Commits <paramref name="content"/> as <paramref name="path"/> on <paramref name="branch"/>, replacing the blob
+    /// <paramref name="replacesSha"/> (<c>null</c> for a new file), as the app. Throws
+    /// <see cref="GitHubWriteConflictException"/> when the file on the branch is no longer that blob.
+    /// </summary>
+    Task PutFileAsync(
+        long installationId, string fullName, string branch, string path, byte[] content, string message, string? replacesSha,
+        CancellationToken cancellationToken);
+
+    Task<GitHubPullRequest> CreatePullRequestAsync(
+        long installationId, string fullName, string head, string baseBranch, string title, string body,
+        CancellationToken cancellationToken);
+
+    /// <summary>The pull request's state; <c>null</c> when it no longer exists or can't be reached.</summary>
+    Task<GitHubPullRequestState?> GetPullRequestAsync(
+        long installationId, string fullName, int number, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ReviewVerdict>> ListReviewsAsync(
+        long installationId, string fullName, int number, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The check runs on <paramref name="commitSha"/>; <c>null</c> when the app may not read them (it needs the Checks
+    /// permission, ADR-0035).
+    /// </summary>
+    Task<IReadOnlyList<CheckRunState>?> ListCheckRunsAsync(
+        long installationId, string fullName, string commitSha, CancellationToken cancellationToken);
 
     /// <summary>Drops the installation's cached token, so a disconnected installation keeps nothing in memory.</summary>
     void ForgetInstallation(long installationId);
