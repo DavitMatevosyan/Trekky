@@ -31,6 +31,10 @@ console output, `npm run build`), `tools:types|test` (the tools under `tools/`),
 - Rerun only the failed step while fixing, then the whole runner once before the commit: the tree that is committed
   must have passed every step.
 
+Effort (TREK-93): running the steps needs no particular level, so keep the session's; fixing a failure is part of the
+TRK, at the level `/trk` named. A long log or an unclear CI failure goes to the `triage` agent (Haiku), which returns
+a few lines.
+
 ## Report
 
 A short table: step, result (pass / fail / not run), and the first error line for any failure.

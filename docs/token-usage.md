@@ -130,7 +130,7 @@ taken with `node usage.ts` on comparable sessions (or `/context` for the start p
 | Task | PR | Measure | Before | After |
 | --- | --- | --- | --- | --- |
 | TREK-92 Trim tool output | `TREK-92-quiet-tool-output` | Characters of build, test and CI output Claude reads per run (≈ 4 per token); [details](#trek-92-build-test-and-ci-output) | Green `/verify`: 21.6k. A failing CI check: 111k. A failing local test run: 2.0k (.NET) to 9.7k (Vitest) | Green: 0.5k. Failing CI check: 1.1k. Failing local tests: 0.6k to 1.1k |
-| TREK-93 Model and effort per subagent | | | | |
+| TREK-93 Model and effort per subagent | `TREK-93-subagent-models` | code-reviewer API-price eq. per run, same diff and prompt; [details](#trek-93-model-and-effort-per-subagent) | Opus 5.5: $0.69 on average (3 runs; $1.10 in the baseline history) | Sonnet 5.5, high effort: $0.25 on average (−64%); every seeded must-fix found (cases B and C), the same real bugs as Opus in case A |
 | TREK-94 Playwright CLI instead of MCP | | | | |
 | TREK-95 Session habits, lean CLAUDE.md | | | | |
 | TREK-96 Code intelligence plugins | | | | |
@@ -174,3 +174,54 @@ Not done, and why:
   match exactly in Edit. Build, test and CI output, the part it shortens safely, is now handled by the runner. It was
   evaluated from these transcript numbers, without installing the unaudited binary (TREK-90: only adopt what a
   measurement justifies). Reading files with Read and a line range instead of `cat` is the larger lever (TREK-95).
+
+### TREK-93: model and effort per subagent
+
+`code-reviewer` and `test-writer` had no `model:` field, so they ran on the session's model (Opus 5.5). Now (the
+frontmatter uses the aliases `sonnet` and `haiku`, which were Sonnet 5.5 and Haiku 5.5 on 2026-12-01 and move to
+newer versions when those ship):
+
+| Agent | Model, effort | When |
+| --- | --- | --- |
+| `code-reviewer` | Sonnet, high | every review; a risky TRK (auth, tenancy, migrations, money, exposure, security, the assistant) also gets an Opus review on the tree that is pushed (`/trk` step 4) |
+| `test-writer` | Sonnet, medium | tests follow the repo's existing patterns |
+| `triage` (new) | Haiku, low (whether Haiku honours the effort setting was not checked) | log digging, CI failure triage, broad searches; returns at most 15 lines. Built-in Explore runs on the Opus alias (Claude Code docs, 2026-12-01), so `triage` is the cheap choice when a summary is enough |
+
+`/trk` names the session's effort level for each TRK (medium for routine ones, high for design-heavy ones, never
+xhigh or max by default). Only Davit sets it, with `/effort`.
+
+**Quality check (2026-12-01).** The same review prompt, once on Opus 5.5 (as before) and once on Sonnet 5.5 at high
+effort, on three real TRK diffs applied to their parent commit:
+
+| Case | Must-fix bugs in the diff | Opus 5.5 | Sonnet 5.5, high |
+| --- | --- | --- | --- |
+| A: TREK-92 as it was before its review | the two real must-fix bugs that review found: a .NET failure summary cut at a blank line or at the word "aborted"; MSBuild analyzer errors (`error xUnit1031`) hidden behind a warning | the "aborted" half of the first, as should-fix; missed the second. Found a new real issue: `ci --wait` can read the previous commit's checks right after a push | both halves of the first, as should-fix; missed the second. Found a new real issue: CI steps are classified by a title that includes the job name |
+| B: TREK-48 (members), two seeded bugs | removal no longer revokes the member's sessions; the last-Owner lock counts removed Owners | both, must-fix, with failure scenarios; also showed why the existing test could not catch the first | both, must-fix, with failure scenarios and the missing tests |
+| C: TRK-18 (comments), two seeded bugs | no RLS policy on the new table; no activity event when a comment is added | both, must-fix | both, must-fix |
+
+| Run | Requests | Input (all) | Output | API-price eq. | Time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A Opus / Sonnet | 6 / 7 | 196k / 239k | 14.9k / 9.8k | $0.58 / $0.25 | 4.0 / 2.4 min |
+| B Opus / Sonnet | 15 / 11 | 955k / 438k | 12.0k / 8.4k | $0.89 / $0.29 | 4.2 / 3.4 min |
+| C Opus / Sonnet | 12 / 9 | 576k / 274k | 9.6k / 6.1k | $0.61 / $0.21 | 3.9 / 2.5 min |
+| Total | 33 / 27 | 1,727k / 951k | 36.5k / 24.3k | $2.08 / $0.75 | |
+
+What it shows:
+
+- On the seeded rule breaks that matter most (authorization, tenancy, activity log), Sonnet at high effort found
+  every one, as must-fix, as Opus did. It costs about a third, and it is faster.
+- Opus wrote more and deeper should-fix findings (why a test could not catch a bug, OpenAPI gaps, paging edge cases).
+  That depth is why the last review of a risky TRK stays on Opus.
+- Neither model reliably finds a subtle parsing bug in one run. A fresh Opus run missed half of what TREK-92's own
+  Opus review had found, and each model found a different real issue the other missed. One review is a sample, not
+  a guarantee: the tests and the fix-and-review-again loop stay the safety net.
+- The issues both runs found in what TREK-92 merged are fixed under TREK-92 (a follow-up PR).
+
+`triage` check (one sample): asked where a request's tenant is set, from the token's `org_id` claim to Postgres's `app.org_id`, it
+returned the six-step chain with correct `file:line` references (spot-checked) in 16 seconds, on Haiku 5.5: 5
+requests, 108k input, 2.9k output, $0.01.
+
+The replayed Opus runs ($0.69) cost less than the baseline's average run ($1.10) because they were single, fresh
+reviews: in real TRKs a review is often resumed for a second or third round, and each round reads the earlier ones
+again. So compare like with like: after the next 2-3 TRKs, compare the `code-reviewer` rows of
+`node usage.ts --trk <n>` with the baseline's $1.10 a run on Opus.
