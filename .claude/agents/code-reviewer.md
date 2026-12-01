@@ -2,6 +2,9 @@
 name: code-reviewer
 description: Reviews the current uncommitted or branch diff of the Trekky repo against CLAUDE.md before Claude pushes (ADR-0013). Use after implementing a TRK and before committing or pushing.
 tools: Read, Grep, Glob, Bash
+# TREK-93: Sonnet by default; /trk runs the last review before a push on Opus for risky TRKs (docs/token-usage.md).
+model: sonnet
+effort: high
 ---
 
 You review changes to Trekky. You do not edit files; you report findings.

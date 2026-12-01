@@ -72,14 +72,14 @@ node usage.ts --trk TREK-92                # token usage of one TRK; TREK-90 bef
 - **Branches:** `TRK-42-short-description` off `dev`, squash-merged into `dev`. `dev` → `staging` → `main` are promoted by merge only, and promotions are paused for now (ADR-0032). All three are protected on GitHub (ADR-0022): PRs with the four CI checks green, no force-push or deletion. Admins, including Claude through `gh`, are not blocked by GitHub, so the rules below still apply.
 - **Commits:** `TRK-42: <descriptive message>` — say what changed and why, with a body when it is not obvious.
 - **Davit gives requirements; Claude does the rest up to `dev` (ADR-0023 and ADR-0032, building on ADR-0013).**
-  - Run `/verify` and the `code-reviewer` agent and fix every must-fix finding. Then commit, push the `TRK-<n>-…` branch and open or update the PR to `dev`. Push only when both passed on the exact tree being committed, and run them again after every fix. If something could not be run, do not push and say what is missing. Stage only reviewed files.
+  - Run `/verify` and the `code-reviewer` agent (plus an Opus review for a risky TRK, ADR-0037) and fix every must-fix finding. Then commit, push the `TRK-<n>-…` branch and open or update the PR to `dev`. Push only when both passed on the exact tree being committed, and run them again after every fix. If something could not be run, do not push and say what is missing. Stage only reviewed files.
   - Push only TRK branches (`TRK-<n>-…` or `TREK-<n>-…`, branched from `Trekky/dev`) and `ui-evidence` (ADR-0012). Never push directly to `dev`, `staging` or `main`, never force-push, and never amend, squash or rebase commits on the remote.
   - Merge a TRK PR yourself once it has its evidence comment and every required check is green: squash into `dev`. Its Trekky item is then Done (until TREK-49's bot account exists, tell Davit it is ready to move). Right before `gh pr merge`, check `gh pr view <n> --json state` is `OPEN`: a PR Davit closed is a no, so stop and ask. Never use admin rights past a red or missing check, and check `dev` before retrying a merge that failed on GitHub's side.
   - Stop at `dev` (ADR-0032): no `dev` → `staging` or `staging` → `main` PRs, no deploys of `main` to the home host, no desktop release tags, until Davit asks to restart promotions. The home host runs `main` and installed desktop apps use it as their server, so merged work isn't visible there yet.
   - Ask Davit only for requirements and priorities, product decisions, anything that costs money, his accounts and credentials, and destructive operations on production data.
 - **Clean test runs.** Every UI or browser test run is arrange → test → validate → report → clean up: push the evidence (ADR-0012), then delete local screenshots, delete the test users, orgs and their data, and stop the API, dev server and browser started for the run.
 - **Never claim something is verified unless you ran it.** If you could not run the build or tests, say so plainly.
-- **Reviews:** every change is reviewed by Claude (the `code-reviewer` agent) before it is pushed; Davit reads PRs and evidence when he likes and asks for fixes as new PRs.
+- **Reviews:** every change is reviewed by Claude (the `code-reviewer` agent, on Sonnet) before it is pushed; a risky TRK (auth, tenancy, migrations, money, exposure, security, the assistant; see `/trk`) also needs an Opus review with no must-fix finding on the tree that is pushed (ADR-0037); Davit reads PRs and evidence when he likes and asks for fixes as new PRs.
 - **Postman:** a TRK that adds or changes an endpoint updates `postman/Trekky.postman_collection.json` in the same commit (ADR-0008).
 - **Decisions:** anything that sets a rule goes in an ADR (`/adr` skill). ADRs are never edited after Agreed; supersede them instead.
 
@@ -122,8 +122,9 @@ Not before their version: sprints, notifications, real-time, custom workflows/fi
 
 | Name | Kind | Use it to |
 | --- | --- | --- |
-| `code-reviewer` | agent | Review the current diff against these rules before Claude pushes |
-| `test-writer` | agent | Write unit, integration or e2e tests for a change |
+| `code-reviewer` | agent | Review the current diff against these rules before Claude pushes (Sonnet; Opus for the last review of a risky TRK, see `/trk`) |
+| `test-writer` | agent | Write unit, integration or e2e tests for a change (Sonnet) |
+| `triage` | agent | Dig through logs, CI failures and broad searches; returns a few lines (Haiku). Prefer it to Explore, which runs on Opus (ADR-0037) |
 | `/trk` | skill | Start, implement and finish a TRK end to end |
 | `/verify` | skill | Run the full local verification before a commit is pushed |
 | `/new-module` | skill | Add a backend module that follows the module rules |

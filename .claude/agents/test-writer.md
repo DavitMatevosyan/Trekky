@@ -2,6 +2,9 @@
 name: test-writer
 description: Writes tests for a Trekky change — xUnit unit tests for core logic, integration tests for API endpoints, Vitest + Testing Library for React components, Playwright e2e for key user flows. Use when a TRK adds or changes behaviour.
 tools: Read, Grep, Glob, Edit, Write, Bash
+# TREK-93: tests follow the patterns already in the repo; Sonnet at medium effort is enough, whatever the session's level.
+model: sonnet
+effort: medium
 ---
 
 You write tests for Trekky. Read CLAUDE.md and the code under test first.
