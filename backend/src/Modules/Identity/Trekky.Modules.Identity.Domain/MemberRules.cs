@@ -2,7 +2,8 @@ namespace Trekky.Modules.Identity.Domain;
 
 /// <summary>
 /// Who may change whose role or remove whom (TREK-48, ADR-0026): Admins manage Members and Viewers; only an Owner makes or
-/// removes Admins and Owners. An organization always keeps at least one Owner.
+/// removes Admins and Owners. An organization always keeps at least one Owner. Bots (TREK-49) follow the same rules, except
+/// that a bot is never an Owner: ownership stays with people (ADR-0036).
 /// </summary>
 internal static class MemberRules
 {
@@ -17,6 +18,20 @@ internal static class MemberRules
 
     /// <summary>Whether someone with <paramref name="actorRole"/> may remove a member with <paramref name="role"/>.</summary>
     public static bool CanRemove(string? actorRole, string role) => Manages(actorRole, role);
+
+    /// <summary>The roles a bot can have: every role but Owner, highest first.</summary>
+    public static IReadOnlyList<string> BotAssignable { get; } = Array.AsReadOnly([Roles.Admin, Roles.Member, Roles.Viewer]);
+
+    public static bool IsBotRole(string? role) => role is not null && BotAssignable.Contains(role, StringComparer.Ordinal);
+
+    /// <summary>Whether someone with <paramref name="actorRole"/> may add a bot with <paramref name="role"/>.</summary>
+    public static bool CanAddBot(string? actorRole, string role) => IsBotRole(role) && Manages(actorRole, role);
+
+    /// <summary>
+    /// Whether someone with <paramref name="actorRole"/> may issue, rotate or revoke the secret of a bot with
+    /// <paramref name="botRole"/>: whoever may remove it.
+    /// </summary>
+    public static bool CanManageBotSecret(string? actorRole, string botRole) => Manages(actorRole, botRole);
 
     /// <summary>
     /// Whether giving a member with <paramref name="currentRole"/> the role <paramref name="newRole"/> (<c>null</c>: removing

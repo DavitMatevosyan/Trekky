@@ -100,7 +100,12 @@ Indexes: `(org_id, entity_id, event_id desc)` for item history, `(org_id, projec
 | `InviteRevoked` | Identity (TREK-47) | An open invite is withdrawn | `{ "email": "…", "role": "…" }` |
 | `InviteAccepted` | Identity (TREK-47) | Someone accepts an invite and joins (actor = the new member) | `{ "email": "…", "role": "…", "userId": "…" }` |
 | `MemberRoleChanged` | Identity (TREK-48) | An Owner or Admin changes a member's role (entity = `member`, id = the member's user id, no key, no project); the same role again records nothing | `{ "from": "viewer", "to": "member", "userId": "…", "email": "…", "displayName": "…" }` |
-| `MemberRemoved` | Identity (TREK-48) | An Owner or Admin removes a member; their tokens and sessions end in the same transaction | `{ "role": "member", "userId": "…", "email": "…", "displayName": "…" }` — the role they had |
+| `MemberRemoved` | Identity (TREK-48) | An Owner or Admin removes a member; their tokens and sessions end in the same transaction (a bot's client too) | `{ "role": "member", "userId": "…", "email": "…", "displayName": "…" }` — the role they had |
+| `BotCreated` | Identity (TREK-49) | An Owner or Admin adds a bot member (entity = `member`, id = the bot's user id) | `{ "role": "member", "clientId": "bot-…", "userId": "…", "email": null, "displayName": "…", "kind": "bot" }` — never the secret |
+| `BotSecretIssued` | Identity (TREK-49) | A bot gets a new secret; its earlier secret and tokens stop working | `{ "rotated": true \| false, … }` — `false` when it had none (after a revoke); never the secret |
+| `BotSecretRevoked` | Identity (TREK-49) | A bot's secret is revoked; it keeps its membership. Revoking again records nothing | `{ "userId": "…", "displayName": "…", "kind": "bot", … }` |
+
+Since TREK-49 every member event's payload also has `kind` (`person` or `bot`). A bot's own changes (items, comments, status) are recorded with actor type `user` and the bot's user id, like a person's (ADR-0036).
 
 ## History view (US-09)
 

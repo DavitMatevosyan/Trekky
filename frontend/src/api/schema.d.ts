@@ -204,14 +204,14 @@ export interface paths {
         post?: never;
         /**
          * Remove a member from the organization (TREK-48)
-         * @description Admins remove Members and Viewers; only an Owner removes Admins and Owners (403). The last Owner stays (409). The member's tokens and sessions end at once; their name stays on their past work. Records MemberRemoved.
+         * @description Admins remove Members and Viewers; only an Owner removes Admins and Owners (403). The last Owner stays (409). The member's tokens and sessions end at once (a bot's client and secret too); their name stays on their past work. Records MemberRemoved.
          */
         delete: operations["RemoveMember"];
         options?: never;
         head?: never;
         /**
          * Change a member's role (TREK-48)
-         * @description Admins change Members and Viewers; only an Owner makes or removes Admins and Owners (403). The last Owner keeps the role (409). Needs If-Match with the member's etag (428, 412). The member's tokens are revoked, so their next request signs in again with the new role. Records MemberRoleChanged.
+         * @description Admins change Members and Viewers; only an Owner makes or removes Admins and Owners (403). The last Owner keeps the role (409). A bot cannot be an Owner (422). Needs If-Match with the member's etag (428, 412). The member's tokens are revoked, so their next request signs in again with the new role. Records MemberRoleChanged.
          */
         patch: operations["ChangeMemberRole"];
         trace?: never;
@@ -297,6 +297,50 @@ export interface paths {
         /** Create the account and join the inviter's organization with the invited role; sets the session cookie (TREK-47) */
         post: operations["AcceptInvite"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a bot member with a name and a role (member if omitted); returns its client id and secret, once (TREK-49)
+         * @description Admins add Member and Viewer bots; only an Owner adds Admin bots (403). A bot is never an Owner. The bot gets tokens at /connect/token with grant_type=client_credentials; Trekky keeps only a hash of the secret. Records BotCreated.
+         */
+        post: operations["CreateBot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bots/{userId}/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a bot a new secret, returned once; the old secret and the bot's tokens stop working (TREK-49)
+         * @description Also issues a secret again after a revoke. Records BotSecretIssued.
+         */
+        post: operations["IssueBotSecret"];
+        /**
+         * Revoke a bot's secret: it gets no more tokens and its tokens stop working; it stays a member (TREK-49)
+         * @description Revoking a bot that has no secret changes nothing. Records BotSecretRevoked.
+         */
+        delete: operations["RevokeBotSecret"];
         options?: never;
         head?: never;
         patch?: never;
@@ -749,6 +793,10 @@ export interface components {
             count: number | string;
             items: components["schemas"]["BoardCard"][];
         };
+        BotSecretIssued: {
+            clientId: string;
+            clientSecret: string;
+        };
         ChangeMemberRoleRequest: {
             role: null | string;
         };
@@ -779,6 +827,14 @@ export interface components {
             code: null | string;
             /** Format: int64 */
             installationId: null | number | string;
+        };
+        CreateBotRequest: {
+            displayName: null | string;
+            role: null | string;
+        };
+        CreatedBot: {
+            member: components["schemas"]["Member"];
+            credentials: components["schemas"]["BotSecretIssued"];
         };
         CreateDocDraftRequest: {
             path: null | string;
@@ -1026,6 +1082,11 @@ export interface components {
             role: string;
             kind: string;
             etag: string;
+            bot: null | components["schemas"]["MemberBot"];
+        };
+        MemberBot: {
+            clientId: string;
+            hasSecret: boolean;
         };
         MemberList: {
             items: components["schemas"]["Member"][];
@@ -1852,6 +1913,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Precondition Required */
             428: {
                 headers: {
@@ -2168,6 +2238,153 @@ export interface operations {
             };
             /** @description Gone */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CreateBot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBotRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedBot"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    IssueBotSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotSecretIssued"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RevokeBotSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

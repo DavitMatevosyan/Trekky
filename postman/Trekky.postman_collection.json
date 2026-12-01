@@ -112,6 +112,22 @@
     {
       "key": "draftEtag",
       "value": ""
+    },
+    {
+      "key": "botUserId",
+      "value": ""
+    },
+    {
+      "key": "botClientId",
+      "value": ""
+    },
+    {
+      "key": "botClientSecret",
+      "value": ""
+    },
+    {
+      "key": "botAccessToken",
+      "value": ""
     }
   ],
   "auth": {
@@ -392,7 +408,7 @@
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/v1/members",
-            "description": "The caller's organization's current members ({ user: { id, displayName, email }, role, kind: person | bot, etag }), by display name: who an item can be assigned to (US-13) and the members page (TREK-48). Saves the first member's id for Assign work item, and the last member's id and etag for Change member role and Remove member."
+            "description": "The caller's organization's current members ({ user: { id, displayName, email }, role, kind: person | bot, etag, bot: { clientId, hasSecret } | null }), by display name: who an item can be assigned to (US-13) and the members page (TREK-48). Saves the first member's id for Assign work item, and the last member's id and etag for Change member role and Remove member."
           }
         },
         {
@@ -448,6 +464,162 @@
             "method": "DELETE",
             "url": "{{baseUrl}}/api/v1/members/{{targetMemberId}}",
             "description": "Owner or Admin (TREK-48). Admins remove Members and Viewers; only an Owner removes Admins and Owners (403). The last Owner stays (409). The member's tokens and sessions end at once and they can no longer log in; their name stays on their past work. Records MemberRemoved; a second removal answers 404."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bots",
+      "item": [
+        {
+          "name": "Create bot",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('bot created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('a bot member', () => pm.expect(body.member.kind).to.eql('bot'));",
+                  "pm.collectionVariables.set('botUserId', body.member.user.id);",
+                  "pm.collectionVariables.set('botClientId', body.credentials.clientId);",
+                  "// Shown only once: kept in this collection's current value, never in the exported file.",
+                  "pm.collectionVariables.set('botClientSecret', body.credentials.clientSecret);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Claude\",\n  \"role\": \"member\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bots",
+            "description": "Owner or Admin (TREK-49, ADR-0036). Adds a bot member with a name and a role (admin, member or viewer; member if omitted). Only an Owner adds Admin bots (403); a bot is never an Owner (400). Returns { member, credentials: { clientId, clientSecret } }; the secret is shown only here and Trekky keeps a hash. Saves botUserId, botClientId and botClientSecret. Records BotCreated."
+          }
+        },
+        {
+          "name": "Bot token (client credentials)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('token issued', () => pm.response.to.have.status(200));",
+                  "pm.test('no refresh token', () => pm.expect(pm.response.json()).to.not.have.property('refresh_token'));",
+                  "pm.collectionVariables.set('botAccessToken', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{botClientId}}"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{botClientSecret}}"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/connect/token",
+            "description": "The bot's 15-minute access token (TREK-49): sub = the bot, org_id, role and name like a person's token; no refresh token. Saves botAccessToken. A revoked or replaced secret answers invalid_client."
+          }
+        },
+        {
+          "name": "Me as the bot",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('the bot', () => pm.response.to.have.status(200));",
+                  "pm.test('no email', () => pm.expect(pm.response.json().user.email).to.eql(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{botAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/me",
+            "description": "Calls the API with the bot token: every endpoint answers the bot as it would a person with its role."
+          }
+        },
+        {
+          "name": "Issue new bot secret",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('new secret', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('botClientSecret', pm.response.json().clientSecret);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/bots/{{botUserId}}/secret",
+            "description": "Owner or Admin (TREK-49). Gives the bot a new secret, returned once (also after a revoke); the old secret and the bot's tokens stop working at once. Only an Owner manages an Admin bot (403). Saves botClientSecret. Records BotSecretIssued."
+          }
+        },
+        {
+          "name": "Revoke bot secret",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('secret revoked', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/bots/{{botUserId}}/secret",
+            "description": "Owner or Admin (TREK-49). The bot gets no more tokens and its tokens stop working; it stays a member (hasSecret: false in List members). Revoking again changes nothing. Records BotSecretRevoked. Remove the bot with Remove member."
           }
         }
       ]

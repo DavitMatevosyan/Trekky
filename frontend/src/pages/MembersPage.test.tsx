@@ -32,6 +32,7 @@ const robot = {
   role: 'member',
   kind: 'bot',
   etag: '"13"',
+  bot: { clientId: 'bot-0190a00000007000800000000000000ac', hasSecret: true },
 }
 
 function sent(invite: typeof pending, emailSent: boolean) {
@@ -55,7 +56,7 @@ describe('MembersPage', () => {
     const list = await screen.findByRole('list', { name: 'Members of your organization' })
     expect(within(list).getAllByRole('listitem').map((row) => row.textContent)).toEqual([
       'ada@example.com(you)ada@example.comPersonOwner',
-      'ClaudeBotMember',
+      'ClaudeClient ID bot-0190a00000007000800000000000000acBotMember',
       'Gracegrace@example.comPersonViewer',
     ])
     expect(within(list).queryByRole('combobox')).not.toBeInTheDocument()
@@ -180,13 +181,15 @@ describe('MembersPage', () => {
 
   it('offers an Owner every invitable role, and an Admin only Member and Viewer', async () => {
     renderMembers()
-    const ownerRoles = within(await screen.findByLabelText('Role')).getAllByRole('option').map((o) => o.textContent)
+    const form = await screen.findByRole('form', { name: 'Invite people' })
+    const ownerRoles = within(within(form).getByLabelText('Role')).getAllByRole('option').map((o) => o.textContent)
     expect(ownerRoles).toEqual(['Admin', 'Member', 'Viewer'])
   })
 
   it('does not offer Admin to an Admin', async () => {
     renderMembers({}, 'admin')
-    const adminRoles = within(await screen.findByLabelText('Role')).getAllByRole('option').map((o) => o.textContent)
+    const form = await screen.findByRole('form', { name: 'Invite people' })
+    const adminRoles = within(within(form).getByLabelText('Role')).getAllByRole('option').map((o) => o.textContent)
     expect(adminRoles).toEqual(['Member', 'Viewer'])
   })
 
@@ -302,5 +305,122 @@ describe('MembersPage', () => {
     renderMembers()
 
     expect(await screen.findByRole('link', { name: 'Members' })).toHaveAttribute('href', '/members')
+  })
+})
+
+describe('MembersPage bots (TREK-49)', () => {
+  const secret = 'S3cr3t-for-tests-only-not-a-real-secret-123'
+  const created = {
+    member: { ...robot, user: { ...robot.user, displayName: 'Helper' } },
+    credentials: { clientId: robot.bot.clientId, clientSecret: secret },
+  }
+
+  it('adds a Member bot by default and shows its client id, secret and token URL once', async () => {
+    const fetchFn = renderMembers({ 'POST /api/v1/bots': () => jsonResponse(created, 201) })
+    const form = await screen.findByRole('form', { name: 'Add a bot' })
+
+    await userEvent.type(within(form).getByLabelText('Name'), 'Helper')
+    await userEvent.click(within(form).getByRole('button', { name: 'Add bot' }))
+
+    const notice = await screen.findByRole('region', { name: 'Credentials for Helper' })
+    expect(await requestsTo(fetchFn, 'POST /api/v1/bots')[0]?.json()).toEqual({ displayName: 'Helper', role: 'member' })
+    expect(within(notice).getByLabelText('Client ID')).toHaveValue(robot.bot.clientId)
+    expect(within(notice).getByLabelText('Client secret')).toHaveValue(secret)
+    expect((within(notice).getByLabelText('Token URL') as HTMLInputElement).value).toMatch(/\/connect\/token$/)
+    expect(within(notice).getByRole('heading', { name: 'Credentials for Helper' })).toHaveFocus()
+    expect(screen.getByRole('status')).toHaveTextContent('Bot Helper added. Copy its secret now: it is shown only once.')
+    expect(within(form).getByLabelText('Name')).toHaveValue('')
+
+    await userEvent.click(within(notice).getByRole('button', { name: 'I’ve stored the secret' }))
+    expect(screen.queryByDisplayValue(secret)).not.toBeInTheDocument()
+  })
+
+  it('offers an Owner Admin, Member and Viewer bots and an Admin only Member and Viewer', async () => {
+    renderMembers()
+    const form = await screen.findByRole('form', { name: 'Add a bot' })
+    expect(within(within(form).getByLabelText('Role')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Admin', 'Member', 'Viewer'])
+  })
+
+  it('offers an Admin only Member and Viewer bots', async () => {
+    renderMembers({}, 'admin')
+    const form = await screen.findByRole('form', { name: 'Add a bot' })
+    expect(within(within(form).getByLabelText('Role')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Member', 'Viewer'])
+  })
+
+  it.each(['member', 'viewer'])('offers a %s no way to add bots or manage their secrets', async (role) => {
+    renderMembers({ 'GET /api/v1/members': () => jsonResponse({ items: [ada, robot] }) }, role)
+
+    expect(await screen.findByText(`Client ID ${robot.bot.clientId}`)).toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: 'Add a bot' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New secret for Claude' })).not.toBeInTheDocument()
+  })
+
+  it('shows the name error from the API next to the field', async () => {
+    renderMembers({ 'POST /api/v1/bots': () => problemResponse(400, { title: 'Validation', errors: { displayName: ['Name is required.'] } }) })
+    const form = await screen.findByRole('form', { name: 'Add a bot' })
+
+    await userEvent.click(within(form).getByRole('button', { name: 'Add bot' }))
+
+    expect(await within(form).findByText('Name is required.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /Credentials for/ })).not.toBeInTheDocument()
+  })
+
+  it('never offers Owner for a bot', async () => {
+    renderMembers({ 'GET /api/v1/members': () => jsonResponse({ items: [ada, robot] }) })
+
+    const role = await screen.findByRole('combobox', { name: 'Role of Claude' })
+    expect(within(role).getAllByRole('option').map((o) => o.textContent)).toEqual(['Admin', 'Member', 'Viewer'])
+  })
+
+  it('gives a bot a new secret after a confirmation and shows it once', async () => {
+    const fetchFn = renderMembers({
+      'GET /api/v1/members': () => jsonResponse({ items: [ada, robot] }),
+      [`POST /api/v1/bots/${robot.user.id}/secret`]: () => jsonResponse({ clientId: robot.bot.clientId, clientSecret: secret }),
+    })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'New secret for Claude' }))
+    expect(requestsTo(fetchFn, `POST /api/v1/bots/${robot.user.id}/secret`)).toHaveLength(0)
+    const confirm = screen.getByRole('group', { name: /Give Claude a new secret\?/ })
+    await userEvent.click(within(confirm).getByRole('button', { name: 'New secret' }))
+
+    const notice = await screen.findByRole('region', { name: 'Credentials for Claude' })
+    expect(within(notice).getByLabelText('Client secret')).toHaveValue(secret)
+    expect(screen.getByRole('status')).toHaveTextContent('New secret for Claude. Copy it now: it is shown only once. The old secret no longer works.')
+    expect(screen.queryByRole('group', { name: /Give Claude a new secret\?/ })).not.toBeInTheDocument()
+  })
+
+  it('revokes a bot’s secret after a confirmation and then shows it has none', async () => {
+    let revoked = false
+    const fetchFn = renderMembers({
+      'GET /api/v1/members': () => jsonResponse({ items: [ada, revoked ? { ...robot, bot: { ...robot.bot, hasSecret: false } } : robot] }),
+      [`DELETE /api/v1/bots/${robot.user.id}/secret`]: () => {
+        revoked = true
+        return new Response(null, { status: 204 })
+      },
+    })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Revoke the secret of Claude' }))
+    await userEvent.click(within(screen.getByRole('group', { name: /Revoke the secret of Claude\?/ })).getByRole('button', { name: 'Revoke secret' }))
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('The secret of Claude was revoked.'))
+    expect(requestsTo(fetchFn, `DELETE /api/v1/bots/${robot.user.id}/secret`)).toHaveLength(1)
+    expect(await screen.findByText('Secret revoked')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Revoke the secret of Claude' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New secret for Claude' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Members of your organization' })).toHaveFocus()
+  })
+
+  it('shows why a secret change was refused', async () => {
+    renderMembers({
+      'GET /api/v1/members': () => jsonResponse({ items: [ada, robot] }),
+      [`POST /api/v1/bots/${robot.user.id}/secret`]: () =>
+        problemResponse(403, { detail: 'Only an Owner can add Admin bots or change their secrets.' }),
+    })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'New secret for Claude' }))
+    await userEvent.click(within(screen.getByRole('group', { name: /Give Claude a new secret\?/ })).getByRole('button', { name: 'New secret' }))
+
+    expect(await screen.findByText('Only an Owner can add Admin bots or change their secrets.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /Credentials for/ })).not.toBeInTheDocument()
   })
 })
