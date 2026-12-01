@@ -1,0 +1,43 @@
+  Trekky.Modules.Activity.Domain -> C:\repo\trekky\backend\src\Modules\Activity\Trekky.Modules.Activity.Domain\bin\Debug\net10.0\Trekky.Modules.Activity.Domain.dll
+  Trekky.Modules.WorkItems.Domain -> C:\repo\trekky\backend\src\Modules\WorkItems\Trekky.Modules.WorkItems.Domain\bin\Debug\net10.0\Trekky.Modules.WorkItems.Domain.dll
+  Trekky.Modules.Projects.Domain -> C:\repo\trekky\backend\src\Modules\Projects\Trekky.Modules.Projects.Domain\bin\Debug\net10.0\Trekky.Modules.Projects.Domain.dll
+  Trekky.SharedKernel -> C:\repo\trekky\backend\src\Trekky.SharedKernel\bin\Debug\net10.0\Trekky.SharedKernel.dll
+  Trekky.Modules.Identity.Domain -> C:\repo\trekky\backend\src\Modules\Identity\Trekky.Modules.Identity.Domain\bin\Debug\net10.0\Trekky.Modules.Identity.Domain.dll
+  Trekky.Modules.Projects.Application -> C:\repo\trekky\backend\src\Modules\Projects\Trekky.Modules.Projects.Application\bin\Debug\net10.0\Trekky.Modules.Projects.Application.dll
+  Trekky.Modules.WorkItems.Application -> C:\repo\trekky\backend\src\Modules\WorkItems\Trekky.Modules.WorkItems.Application\bin\Debug\net10.0\Trekky.Modules.WorkItems.Application.dll
+  Trekky.Modules.Activity.Application -> C:\repo\trekky\backend\src\Modules\Activity\Trekky.Modules.Activity.Application\bin\Debug\net10.0\Trekky.Modules.Activity.Application.dll
+  Trekky.Modules.Identity.Application -> C:\repo\trekky\backend\src\Modules\Identity\Trekky.Modules.Identity.Application\bin\Debug\net10.0\Trekky.Modules.Identity.Application.dll
+  Trekky.Modules.GitHub.Domain -> C:\repo\trekky\backend\src\Modules\GitHub\Trekky.Modules.GitHub.Domain\bin\Debug\net10.0\Trekky.Modules.GitHub.Domain.dll
+  Trekky.Persistence -> C:\repo\trekky\backend\src\Trekky.Persistence\bin\Debug\net10.0\Trekky.Persistence.dll
+  Trekky.Persistence.Tests -> C:\repo\trekky\backend\tests\Trekky.Persistence.Tests\bin\Debug\net10.0\Trekky.Persistence.Tests.dll
+  Trekky.Modules.WorkItems.Persistence -> C:\repo\trekky\backend\src\Modules\WorkItems\Trekky.Modules.WorkItems.Persistence\bin\Debug\net10.0\Trekky.Modules.WorkItems.Persistence.dll
+  Trekky.Modules.Activity.Persistence -> C:\repo\trekky\backend\src\Modules\Activity\Trekky.Modules.Activity.Persistence\bin\Debug\net10.0\Trekky.Modules.Activity.Persistence.dll
+  Trekky.Modules.Projects.Persistence -> C:\repo\trekky\backend\src\Modules\Projects\Trekky.Modules.Projects.Persistence\bin\Debug\net10.0\Trekky.Modules.Projects.Persistence.dll
+  Trekky.Modules.GitHub.Application -> C:\repo\trekky\backend\src\Modules\GitHub\Trekky.Modules.GitHub.Application\bin\Debug\net10.0\Trekky.Modules.GitHub.Application.dll
+  Trekky.Modules.WorkItems.Infrastructure -> C:\repo\trekky\backend\src\Modules\WorkItems\Trekky.Modules.WorkItems.Infrastructure\bin\Debug\net10.0\Trekky.Modules.WorkItems.Infrastructure.dll
+  Trekky.Modules.Identity.Persistence -> C:\repo\trekky\backend\src\Modules\Identity\Trekky.Modules.Identity.Persistence\bin\Debug\net10.0\Trekky.Modules.Identity.Persistence.dll
+  Trekky.Modules.Projects.Infrastructure -> C:\repo\trekky\backend\src\Modules\Projects\Trekky.Modules.Projects.Infrastructure\bin\Debug\net10.0\Trekky.Modules.Projects.Infrastructure.dll
+  Trekky.Modules.Activity.Infrastructure -> C:\repo\trekky\backend\src\Modules\Activity\Trekky.Modules.Activity.Infrastructure\bin\Debug\net10.0\Trekky.Modules.Activity.Infrastructure.dll
+  Trekky.Modules.Identity.Infrastructure -> C:\repo\trekky\backend\src\Modules\Identity\Trekky.Modules.Identity.Infrastructure\bin\Debug\net10.0\Trekky.Modules.Identity.Infrastructure.dll
+  Trekky.Modules.WorkItems.Api -> C:\repo\trekky\backend\src\Modules\WorkItems\Trekky.Modules.WorkItems.Api\bin\Debug\net10.0\Trekky.Modules.WorkItems.Api.dll
+  Trekky.Modules.GitHub.Persistence -> C:\repo\trekky\backend\src\Modules\GitHub\Trekky.Modules.GitHub.Persistence\bin\Debug\net10.0\Trekky.Modules.GitHub.Persistence.dll
+  Trekky.Modules.Projects.Api -> C:\repo\trekky\backend\src\Modules\Projects\Trekky.Modules.Projects.Api\bin\Debug\net10.0\Trekky.Modules.Projects.Api.dll
+  Trekky.Modules.Activity.Api -> C:\repo\trekky\backend\src\Modules\Activity\Trekky.Modules.Activity.Api\bin\Debug\net10.0\Trekky.Modules.Activity.Api.dll
+  Trekky.Modules.Activity.Tests -> C:\repo\trekky\backend\tests\Trekky.Modules.Activity.Tests\bin\Debug\net10.0\Trekky.Modules.Activity.Tests.dll
+  Trekky.Modules.Identity.Api -> C:\repo\trekky\backend\src\Modules\Identity\Trekky.Modules.Identity.Api\bin\Debug\net10.0\Trekky.Modules.Identity.Api.dll
+C:\repo\trekky\backend\tests\Trekky.Modules.Projects.Tests\DeliberateFailureTests.cs(20,28): error CS0029: Cannot implicitly convert type 'string' to 'int' [C:\repo\trekky\backend\tests\Trekky.Modules.Projects.Tests\Trekky.Modules.Projects.Tests.csproj]
+  Trekky.Modules.GitHub.Infrastructure -> C:\repo\trekky\backend\src\Modules\GitHub\Trekky.Modules.GitHub.Infrastructure\bin\Debug\net10.0\Trekky.Modules.GitHub.Infrastructure.dll
+  Trekky.Modules.WorkItems.Tests -> C:\repo\trekky\backend\tests\Trekky.Modules.WorkItems.Tests\bin\Debug\net10.0\Trekky.Modules.WorkItems.Tests.dll
+  Trekky.Modules.Identity.Tests -> C:\repo\trekky\backend\tests\Trekky.Modules.Identity.Tests\bin\Debug\net10.0\Trekky.Modules.Identity.Tests.dll
+  Trekky.Modules.GitHub.Api -> C:\repo\trekky\backend\src\Modules\GitHub\Trekky.Modules.GitHub.Api\bin\Debug\net10.0\Trekky.Modules.GitHub.Api.dll
+  Trekky.Modules.GitHub.Tests -> C:\repo\trekky\backend\tests\Trekky.Modules.GitHub.Tests\bin\Debug\net10.0\Trekky.Modules.GitHub.Tests.dll
+  Trekky.Api -> C:\repo\trekky\backend\src\Trekky.Api\bin\Debug\net10.0\Trekky.Api.dll
+  Trekky.Api.Tests -> C:\repo\trekky\backend\tests\Trekky.Api.Tests\bin\Debug\net10.0\Trekky.Api.Tests.dll
+
+Build FAILED.
+
+C:\repo\trekky\backend\tests\Trekky.Modules.Projects.Tests\DeliberateFailureTests.cs(20,28): error CS0029: Cannot implicitly convert type 'string' to 'int' [C:\repo\trekky\backend\tests\Trekky.Modules.Projects.Tests\Trekky.Modules.Projects.Tests.csproj]
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:10.63

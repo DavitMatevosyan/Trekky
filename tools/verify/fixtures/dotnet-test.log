@@ -1,0 +1,25 @@
+Test run for C:\repo\trekky\backend\tests\Trekky.Modules.Projects.Tests\bin\Debug\net10.0\Trekky.Modules.Projects.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.29]     Trekky.Modules.Projects.Tests.DeliberateFailureTests.Fails_on_purpose [FAIL]
+[xUnit.net 00:00:00.30]     Trekky.Modules.Projects.Tests.DeliberateFailureTests.Throws_on_purpose [FAIL]
+  Failed Trekky.Modules.Projects.Tests.DeliberateFailureTests.Fails_on_purpose [13 ms]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+           ↓ (pos 0)
+Expected: "expected"
+Actual:   "actual"
+           ↑ (pos 0)
+  Stack Trace:
+     at Trekky.Modules.Projects.Tests.DeliberateFailureTests.Fails_on_purpose() in C:\repo\trekky\backend\tests\Trekky.Modules.Projects.Tests\DeliberateFailureTests.cs:line 6
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed Trekky.Modules.Projects.Tests.DeliberateFailureTests.Throws_on_purpose [< 1 ms]
+  Error Message:
+   System.InvalidOperationException : boom from a deep frame
+  Stack Trace:
+     at Trekky.Modules.Projects.Tests.DeliberateFailureTests.Helper.Throw() in C:\repo\trekky\backend\tests\Trekky.Modules.Projects.Tests\DeliberateFailureTests.cs:line 14
+   at Trekky.Modules.Projects.Tests.DeliberateFailureTests.Throws_on_purpose() in C:\repo\trekky\backend\tests\Trekky.Modules.Projects.Tests\DeliberateFailureTests.cs:line 9
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Failed!  - Failed:     2, Passed:    37, Skipped:     0, Total:    39, Duration: 113 ms - Trekky.Modules.Projects.Tests.dll (net10.0)

@@ -66,6 +66,14 @@
       "value": ""
     },
     {
+      "key": "targetMemberId",
+      "value": ""
+    },
+    {
+      "key": "targetMemberEtag",
+      "value": ""
+    },
+    {
       "key": "inviteEmail",
       "value": "invitee@example.com"
     },
@@ -91,6 +99,34 @@
     },
     {
       "key": "projectRepositoryEtag",
+      "value": ""
+    },
+    {
+      "key": "docPath",
+      "value": "README.md"
+    },
+    {
+      "key": "draftId",
+      "value": ""
+    },
+    {
+      "key": "draftEtag",
+      "value": ""
+    },
+    {
+      "key": "botUserId",
+      "value": ""
+    },
+    {
+      "key": "botClientId",
+      "value": ""
+    },
+    {
+      "key": "botClientSecret",
+      "value": ""
+    },
+    {
+      "key": "botAccessToken",
       "value": ""
     }
   ],
@@ -360,7 +396,11 @@
                   "pm.test('members found', () => pm.response.to.have.status(200));",
                   "const items = pm.response.json().items;",
                   "pm.test('at least the caller', () => pm.expect(items.length).to.be.above(0));",
-                  "if (items.length) pm.collectionVariables.set('memberId', items[0].user.id);"
+                  "pm.test('each with role, kind and etag', () => items.forEach((m) => pm.expect(m).to.include.keys('role', 'kind', 'etag')));",
+                  "if (items.length) pm.collectionVariables.set('memberId', items[0].user.id);",
+                  "// For Change member role / Remove member: the last member listed (sign up, invite someone and accept first, so it is not you).",
+                  "const last = items[items.length - 1];",
+                  "if (last) { pm.collectionVariables.set('targetMemberId', last.user.id); pm.collectionVariables.set('targetMemberEtag', last.etag); }"
                 ]
               }
             }
@@ -368,7 +408,218 @@
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/v1/members",
-            "description": "The caller's organization's members ({ user: { id, displayName, email }, role }), by display name: who an item can be assigned to (US-13). Saves the first member's id for Assign work item."
+            "description": "The caller's organization's current members ({ user: { id, displayName, email }, role, kind: person | bot, etag, bot: { clientId, hasSecret } | null }), by display name: who an item can be assigned to (US-13) and the members page (TREK-48). Saves the first member's id for Assign work item, and the last member's id and etag for Change member role and Remove member."
+          }
+        },
+        {
+          "name": "Change member role",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('role changed', () => pm.response.to.have.status(200));",
+                  "pm.test('new role', () => pm.expect(pm.response.json().role).to.eql('viewer'));",
+                  "const etag = pm.response.headers.get('ETag');",
+                  "if (etag) pm.collectionVariables.set('targetMemberEtag', etag);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{targetMemberEtag}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"viewer\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/members/{{targetMemberId}}",
+            "description": "Owner or Admin (TREK-48). Admins change Members and Viewers; only an Owner makes or removes Admins and Owners (403). The last Owner keeps the role (409). If-Match is required (428) and must be the member's latest etag from List members (412, with the latest ETag). The member's tokens are revoked, so their next request signs in again with the new role. Records MemberRoleChanged; giving the same role changes nothing."
+          }
+        },
+        {
+          "name": "Remove member",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('member removed', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/members/{{targetMemberId}}",
+            "description": "Owner or Admin (TREK-48). Admins remove Members and Viewers; only an Owner removes Admins and Owners (403). The last Owner stays (409). The member's tokens and sessions end at once and they can no longer log in; their name stays on their past work. Records MemberRemoved; a second removal answers 404."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bots",
+      "item": [
+        {
+          "name": "Create bot",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('bot created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('a bot member', () => pm.expect(body.member.kind).to.eql('bot'));",
+                  "pm.collectionVariables.set('botUserId', body.member.user.id);",
+                  "pm.collectionVariables.set('botClientId', body.credentials.clientId);",
+                  "// Shown only once: kept in this collection's current value, never in the exported file.",
+                  "pm.collectionVariables.set('botClientSecret', body.credentials.clientSecret);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Claude\",\n  \"role\": \"member\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bots",
+            "description": "Owner or Admin (TREK-49, ADR-0036). Adds a bot member with a name and a role (admin, member or viewer; member if omitted). Only an Owner adds Admin bots (403); a bot is never an Owner (400). Returns { member, credentials: { clientId, clientSecret } }; the secret is shown only here and Trekky keeps a hash. Saves botUserId, botClientId and botClientSecret. Records BotCreated."
+          }
+        },
+        {
+          "name": "Bot token (client credentials)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('token issued', () => pm.response.to.have.status(200));",
+                  "pm.test('no refresh token', () => pm.expect(pm.response.json()).to.not.have.property('refresh_token'));",
+                  "pm.collectionVariables.set('botAccessToken', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{botClientId}}"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{botClientSecret}}"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/connect/token",
+            "description": "The bot's 15-minute access token (TREK-49): sub = the bot, org_id, role and name like a person's token; no refresh token. Saves botAccessToken. A revoked or replaced secret answers invalid_client."
+          }
+        },
+        {
+          "name": "Me as the bot",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('the bot', () => pm.response.to.have.status(200));",
+                  "pm.test('no email', () => pm.expect(pm.response.json().user.email).to.eql(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{botAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/me",
+            "description": "Calls the API with the bot token: every endpoint answers the bot as it would a person with its role."
+          }
+        },
+        {
+          "name": "Issue new bot secret",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('new secret', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('botClientSecret', pm.response.json().clientSecret);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/bots/{{botUserId}}/secret",
+            "description": "Owner or Admin (TREK-49). Gives the bot a new secret, returned once (also after a revoke); the old secret and the bot's tokens stop working at once. Only an Owner manages an Admin bot (403). Saves botClientSecret. Records BotSecretIssued."
+          }
+        },
+        {
+          "name": "Revoke bot secret",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('secret revoked', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/bots/{{botUserId}}/secret",
+            "description": "Owner or Admin (TREK-49). The bot gets no more tokens and its tokens stop working; it stays a member (hasSecret: false in List members). Revoking again changes nothing. Records BotSecretRevoked. Remove the bot with Remove member."
           }
         }
       ]
@@ -1403,6 +1654,192 @@
             "method": "DELETE",
             "url": "{{baseUrl}}/api/v1/github/installations/{{githubConnectionId}}",
             "description": "Unlinks its projects and drops its cached token. Uninstall the app on GitHub separately (manageUrl)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Docs",
+      "description": "A project's docs from its linked GitHub repository (TREK-75, ADR-0033). Link a repository under GitHub first. Readers may call all of these.",
+      "item": [
+        {
+          "name": "Get docs tree",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('tree', () => pm.response.to.have.status(200));",
+                  "const first = pm.response.json().files[0];",
+                  "if (first) pm.collectionVariables.set('docPath', first.path);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs",
+            "description": "The docs folder's Markdown files (path, title), the branch's last commit and the folder on GitHub. Served from the cache; GitHub is asked again when it is older than 5 minutes. stale: true when GitHub could not be reached. 404 when no repository is linked."
+          }
+        },
+        {
+          "name": "Refresh docs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs?refresh=true",
+            "description": "Like Get docs tree, but asks GitHub now. It changes only the cache."
+          }
+        },
+        {
+          "name": "Get doc",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/file?path={{docPath}}",
+            "description": "One doc's Markdown, title, last commit and GitHub link; the blob SHA comes as the ETag. path is inside the docs folder (guide/setup.md): 400 for anything else, 404 when the folder has no such doc."
+          }
+        },
+        {
+          "name": "Get doc image",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/image?path=images/diagram.png",
+            "description": "An image in the docs folder (PNG, JPEG, GIF, WebP, SVG; up to 5 MB) at the cached commit. 400 for a path outside the folder or another file type."
+          }
+        },
+        {
+          "name": "Search docs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/search?q=setup",
+            "description": "Full-text search across the cached docs: every word must match, by prefix. At most 20 docs, best first, each with a snippet split into plain and matched runs. incomplete: true when some docs could not be searched."
+          }
+        },
+        {
+          "name": "List my drafts",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/drafts",
+            "description": "Your drafts in the project (TREK-76), most recently saved first. Members and above."
+          }
+        },
+        {
+          "name": "Create draft",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('created', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('draftId', pm.response.json().id);",
+                  "pm.collectionVariables.set('draftEtag', pm.response.headers.get('ETag'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"path\": \"{{docPath}}\",\n  \"content\": \"# Title\\n\\nNew text.\\n\",\n  \"baseBlobSha\": null\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/drafts",
+            "description": "Start a draft of a doc: baseBlobSha is the doc's ETag (without quotes) when it was opened, or null for a new doc. 409 with draftId when you already have a draft of it."
+          }
+        },
+        {
+          "name": "Get draft",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const etag = pm.response.headers.get('ETag');",
+                  "if (etag) pm.collectionVariables.set('draftEtag', etag);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/drafts/{{draftId}}",
+            "description": "One of your drafts, with its ETag."
+          }
+        },
+        {
+          "name": "Save draft",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('saved', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('draftEtag', pm.response.headers.get('ETag'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{draftEtag}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"# Title\\n\\nNew text, edited.\\n\",\n  \"baseBlobSha\": null\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/drafts/{{draftId}}",
+            "description": "Save the draft's whole text and base version. Needs If-Match (428 without, 412 when it was saved elsewhere since)."
+          }
+        },
+        {
+          "name": "Submit draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"summary\": \"Explain the setup\\n\\nWhy it changed.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/drafts/{{draftId}}/submit",
+            "description": "Commits the draft to a new branch docs/<slug>-<id> as the Trekky app (you as co-author) and opens a pull request against the project's branch. 409 with reason docChanged, currentBlobSha and currentContent when the doc changed on GitHub meanwhile; 422 when nothing changed."
+          }
+        },
+        {
+          "name": "Discard draft",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/drafts/{{draftId}}",
+            "description": "Deletes one of your drafts."
+          }
+        },
+        {
+          "name": "List doc pull requests",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/pull-requests?path={{docPath}}",
+            "description": "The pull requests submitted for a doc, newest first, with their state (read again from GitHub after a minute). checksReadable is false while the app lacks the Checks permission."
           }
         }
       ]

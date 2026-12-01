@@ -25,9 +25,42 @@ internal sealed class GitHubDbContext(DbContextOptions<GitHubDbContext> options)
     /// <summary>One link per project; a violation means another request linked it first.</summary>
     public const string ProjectIndexName = "ux_project_repositories_project";
 
+    public const string DocTreesTable = "doc_trees";
+
+    public const string DocFilesTable = "doc_files";
+
+    /// <summary>One cache per link; a violation means another request created it first.</summary>
+    public const string DocTreeLinkIndexName = "ux_doc_trees_link";
+
+    /// <summary>One row per path in a cache; a violation means another refresh wrote the file first.</summary>
+    public const string DocFilePathIndexName = "ux_doc_files_tree_path";
+
+    /// <summary>
+    /// The Postgres text search configuration of the search queries (ADR-0033). It must match the one the
+    /// <c>doc_files.search</c> column was generated with in migration DocsCache; changing it needs a new migration.
+    /// <c>simple</c> lower-cases words without stemming, so it treats every language alike and matches code names as
+    /// written.
+    /// </summary>
+    public const string SearchConfiguration = "simple";
+
+    public const string DocDraftsTable = "doc_drafts";
+
+    public const string DocSubmissionsTable = "doc_submissions";
+
+    /// <summary>One draft per user and doc; a violation means the user started the same draft twice at once.</summary>
+    public const string DocDraftUserPathIndexName = "ux_doc_drafts_link_user_path";
+
     public DbSet<GitHubInstallation> Installations => Set<GitHubInstallation>();
 
     public DbSet<ProjectRepository> ProjectRepositories => Set<ProjectRepository>();
+
+    public DbSet<DocTree> DocTrees => Set<DocTree>();
+
+    public DbSet<DocFile> DocFiles => Set<DocFile>();
+
+    public DbSet<DocDraft> DocDrafts => Set<DocDraft>();
+
+    public DbSet<DocSubmission> DocSubmissions => Set<DocSubmission>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -73,6 +106,93 @@ internal sealed class GitHubDbContext(DbContextOptions<GitHubDbContext> options)
 
             link.HasIndex(l => l.ProjectId).HasDatabaseName(ProjectIndexName).IsUnique();
             link.HasIndex(l => l.OrgId).HasDatabaseName("ix_project_repositories_org");
+        });
+
+        modelBuilder.Entity<DocTree>(tree =>
+        {
+            tree.ToTable(DocTreesTable);
+            tree.HasKey(t => t.Id);
+            tree.Property(t => t.Id).ValueGeneratedNever();
+            tree.Property(t => t.Source).HasMaxLength(64 + BranchName.MaxLength + DocsPath.MaxLength).IsRequired();
+            tree.Property(t => t.CommitSha).HasMaxLength(64);
+            tree.Property(t => t.CommitMessage).HasMaxLength(DocFile.TitleMaxLength);
+            tree.Property(t => t.CommitAuthor).HasMaxLength(200);
+
+            // Unlinking a project or disconnecting its installation drops the cache with the link.
+            tree.HasOne<ProjectRepository>()
+                .WithMany()
+                .HasForeignKey(t => t.LinkId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            tree.HasIndex(t => t.LinkId).HasDatabaseName(DocTreeLinkIndexName).IsUnique();
+            tree.HasIndex(t => t.OrgId).HasDatabaseName("ix_doc_trees_org");
+        });
+
+        modelBuilder.Entity<DocFile>(file =>
+        {
+            file.ToTable(DocFilesTable, table =>
+                table.HasCheckConstraint("ck_doc_files_size", "size >= 0"));
+            file.HasKey(f => f.Id);
+            file.Property(f => f.Id).ValueGeneratedNever();
+            file.Property(f => f.Path).HasMaxLength(DocFile.PathMaxLength).IsRequired();
+            file.Property(f => f.BlobSha).HasMaxLength(64).IsRequired();
+            file.Property(f => f.Title).HasMaxLength(DocFile.TitleMaxLength).IsRequired();
+            file.Property(f => f.CommitSha).HasMaxLength(64);
+            file.Property(f => f.CommitMessage).HasMaxLength(DocFile.TitleMaxLength);
+            file.Property(f => f.CommitAuthor).HasMaxLength(200);
+
+            file.HasOne<DocTree>()
+                .WithMany()
+                .HasForeignKey(f => f.TreeId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            file.HasIndex(f => new { f.TreeId, f.Path }).HasDatabaseName(DocFilePathIndexName).IsUnique();
+            file.HasIndex(f => f.OrgId).HasDatabaseName("ix_doc_files_org");
+
+            // The generated tsvector column "search" and its GIN index are added in the migration's SQL and are not
+            // mapped: only the search query reads them (DocsSearch).
+        });
+
+        modelBuilder.Entity<DocDraft>(draft =>
+        {
+            draft.ToTable(DocDraftsTable);
+            draft.HasKey(d => d.Id);
+            draft.Property(d => d.Id).ValueGeneratedNever();
+            draft.Property(d => d.Path).HasMaxLength(DocFile.PathMaxLength).IsRequired();
+            draft.Property(d => d.DocsPath).HasMaxLength(DocsPath.MaxLength).IsRequired();
+            draft.Property(d => d.BaseBlobSha).HasMaxLength(64);
+            draft.Property(d => d.Content).IsRequired();
+            draft.Property(d => d.Version).IsRowVersion();
+
+            // Unlinking the project or disconnecting its installation drops unsubmitted drafts with the link.
+            draft.HasOne<ProjectRepository>()
+                .WithMany()
+                .HasForeignKey(d => d.LinkId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            draft.HasIndex(d => new { d.LinkId, d.UserId, d.Path }).HasDatabaseName(DocDraftUserPathIndexName).IsUnique();
+            draft.HasIndex(d => d.OrgId).HasDatabaseName("ix_doc_drafts_org");
+        });
+
+        modelBuilder.Entity<DocSubmission>(submission =>
+        {
+            submission.ToTable(DocSubmissionsTable, table =>
+                table.HasCheckConstraint("ck_doc_submissions_pull_request_number", "pull_request_number > 0"));
+            submission.HasKey(s => s.Id);
+            submission.Property(s => s.Id).ValueGeneratedNever();
+            submission.Property(s => s.Path).HasMaxLength(DocFile.PathMaxLength).IsRequired();
+            submission.Property(s => s.Branch).HasMaxLength(BranchName.MaxLength).IsRequired();
+            submission.Property(s => s.PullRequestUrl).HasMaxLength(500).IsRequired();
+            submission.Property(s => s.Summary).HasMaxLength(DocSubmission.SummaryMaxLength).IsRequired();
+            submission.Property(s => s.Status).HasConversion<string>().HasMaxLength(32);
+
+            submission.HasOne<ProjectRepository>()
+                .WithMany()
+                .HasForeignKey(s => s.LinkId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            submission.HasIndex(s => new { s.LinkId, s.Path }).HasDatabaseName("ix_doc_submissions_link_path");
+            submission.HasIndex(s => s.OrgId).HasDatabaseName("ix_doc_submissions_org");
         });
     }
 }

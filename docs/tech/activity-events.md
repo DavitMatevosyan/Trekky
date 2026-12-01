@@ -42,7 +42,7 @@ History may lag a change by up to the dispatcher interval (target: under 1 secon
 | `occurred_at` | timestamptz | when the change committed |
 | `actor_type` | text | `user`, `agent`, `system` |
 | `actor_id` | uuid | nullable for `system` |
-| `entity_type` | text | `project`, `work_item`, `comment`, `invite` |
+| `entity_type` | text | `project`, `work_item`, `comment`, `invite`, `member`, `github_installation` |
 | `entity_id` | uuid | |
 | `entity_key` | text | human key when there is one (`TRK-42`) |
 | `project_id` | uuid | nullable; lets history and feeds filter by project |
@@ -92,12 +92,20 @@ Indexes: `(org_id, entity_id, event_id desc)` for item history, `(org_id, projec
 | `ProjectRepositoryLinked` | GitHub (TREK-74) | A project is linked to a repository (entity = the project) | `{ "repository": "acme/handbook", "docsPath": "docs/", "branch": "dev" }` |
 | `ProjectRepositoryChanged` | GitHub (TREK-74) | The link's repository, folder or branch changes; saving it unchanged records nothing | the new settings plus `"previous": { … }` |
 | `ProjectRepositoryUnlinked` | GitHub (TREK-74) | The link is removed, or its installation is disconnected | the removed settings plus `"reason": "unlinked" \| "installationDisconnected"` |
+| `DocDraftSaved` | GitHub (TREK-76) | A user creates or saves a draft of a doc (entity = the project); saving it unchanged records nothing | `{ "draftId": "…", "path": "guide/setup.md", "baseBlobSha": "…" \| null }` — never the draft's text |
+| `DocDraftDiscarded` | GitHub (TREK-76) | A user discards a draft, or an Admin links the project to another repository or docs folder (then the actor is the Admin) | as `DocDraftSaved`, plus `"reason": "linkChanged"` in the second case |
+| `DocEditSubmitted` | GitHub (TREK-76) | A draft is submitted as a pull request (the draft is then gone) | as `DocDraftSaved`, plus `"branch"`, `"pullRequest": 42`, `"pullRequestUrl"` and `"summary"` |
 
 | `InviteSent` | Identity (TREK-47) | An invite is created or resent (entity = the invite, no key, no project) | `{ "email": "grace@example.com", "role": "viewer" }`, plus `"resent": true \| false` and `"expiresAt"` — never the link's token or its hash |
 | `InviteRevoked` | Identity (TREK-47) | An open invite is withdrawn | `{ "email": "…", "role": "…" }` |
 | `InviteAccepted` | Identity (TREK-47) | Someone accepts an invite and joins (actor = the new member) | `{ "email": "…", "role": "…", "userId": "…" }` |
+| `MemberRoleChanged` | Identity (TREK-48) | An Owner or Admin changes a member's role (entity = `member`, id = the member's user id, no key, no project); the same role again records nothing | `{ "from": "viewer", "to": "member", "userId": "…", "email": "…", "displayName": "…" }` |
+| `MemberRemoved` | Identity (TREK-48) | An Owner or Admin removes a member; their tokens and sessions end in the same transaction (a bot's client too) | `{ "role": "member", "userId": "…", "email": "…", "displayName": "…" }` — the role they had |
+| `BotCreated` | Identity (TREK-49) | An Owner or Admin adds a bot member (entity = `member`, id = the bot's user id) | `{ "role": "member", "clientId": "bot-…", "userId": "…", "email": null, "displayName": "…", "kind": "bot" }` — never the secret |
+| `BotSecretIssued` | Identity (TREK-49) | A bot gets a new secret; its earlier secret and tokens stop working | `{ "rotated": true \| false, … }` — `false` when it had none (after a revoke); never the secret |
+| `BotSecretRevoked` | Identity (TREK-49) | A bot's secret is revoked; it keeps its membership. Revoking again records nothing | `{ "userId": "…", "displayName": "…", "kind": "bot", … }` |
 
-Role changes and removals (`MemberRoleChanged`, `MemberRemoved`) come with the members page (TREK-48).
+Since TREK-49 every member event's payload also has `kind` (`person` or `bot`). A bot's own changes (items, comments, status) are recorded with actor type `user` and the bot's user id, like a person's (ADR-0036).
 
 ## History view (US-09)
 

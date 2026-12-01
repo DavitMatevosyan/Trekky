@@ -2,23 +2,32 @@ import { useState } from 'react'
 import { useMe } from '../auth/useMe.ts'
 import { usePermissions } from '../auth/usePermissions.ts'
 import { messages } from '../i18n/messages.ts'
+import { BotCredentialsNotice } from '../members/BotCredentialsNotice.tsx'
+import { BotForm } from '../members/BotForm.tsx'
 import { InviteForm } from '../members/InviteForm.tsx'
 import { InviteNotice } from '../members/InviteNotice.tsx'
 import { inviteNoticeText } from '../members/inviteNoticeText.ts'
+import { MemberList } from '../members/MemberList.tsx'
 import { PendingInvites } from '../members/PendingInvites.tsx'
+import type { BotCredentials } from '../members/useBots.ts'
 import type { SentInvite } from '../members/useInvites.ts'
-import { useMembers } from '../workItems/useMembers.ts'
 
 /**
- * The organization's members (TREK-47). Admins and Owners also invite people and manage pending invites here;
- * changing roles and removing members come with TREK-48.
+ * The organization's members, for everyone (TREK-48). Admins and Owners also invite people and manage pending invites
+ * (TREK-47), add bots and manage their secrets (TREK-49), change members' roles and remove members here.
  */
 export function MembersPage() {
   const me = useMe()
   const can = usePermissions()
-  const members = useMembers()
   const [notice, setNotice] = useState<{ sent: SentInvite; resent: boolean } | null>(null)
+  const [credentials, setCredentials] = useState<{ id: number; name: string; credentials: BotCredentials; message: string } | null>(null)
   const [announcement, setAnnouncement] = useState('')
+
+  function showCredentials(name: string, issued: BotCredentials, message: string) {
+    setAnnouncement(message)
+    // A new notice (fresh copy buttons, focus on its heading) for every secret issued.
+    setCredentials((shown) => ({ id: (shown?.id ?? 0) + 1, name, credentials: issued, message }))
+  }
 
   return (
     <section className="grid gap-6">
@@ -27,7 +36,7 @@ export function MembersPage() {
       {can.manageMembers && (
         <>
           <InviteForm
-            inviteAdmins={can.inviteAdmins}
+            inviteAdmins={can.manageAdmins}
             onSent={(sent) => {
               setAnnouncement(inviteNoticeText(sent, false))
               setNotice({ sent, resent: false })
@@ -36,11 +45,8 @@ export function MembersPage() {
           {notice && (
             <InviteNotice key={notice.sent.acceptUrl} sent={notice.sent} resent={notice.resent} onDismiss={() => setNotice(null)} />
           )}
-          <p role="status" className="sr-only">
-            {announcement}
-          </p>
           <PendingInvites
-            inviteAdmins={can.inviteAdmins}
+            inviteAdmins={can.manageAdmins}
             onResent={(sent) => {
               setAnnouncement(inviteNoticeText(sent, true))
               setNotice({ sent, resent: true })
@@ -50,30 +56,36 @@ export function MembersPage() {
               setAnnouncement(messages.invites.revoked(invite.email))
             }}
           />
+          <BotForm
+            addAdmins={can.manageAdmins}
+            onCreated={(created) =>
+              showCredentials(created.member.user.displayName, created.credentials, messages.bots.created(created.member.user.displayName))
+            }
+          />
+          {credentials && (
+            <BotCredentialsNotice
+              key={credentials.id}
+              name={credentials.name}
+              credentials={credentials.credentials}
+              message={credentials.message}
+              onDismiss={() => setCredentials(null)}
+            />
+          )}
         </>
       )}
 
-      <section aria-labelledby="members-list-title" className="grid gap-3">
-        <h2 id="members-list-title" className="text-lg font-semibold">
-          {messages.members.listLabel}
-        </h2>
-        {members.isPending && <p className="text-muted-foreground">{messages.members.loading}</p>}
-        {members.isError && <p role="alert">{messages.common.unexpectedError}</p>}
-        {members.isSuccess && (
-          <ul aria-label={messages.members.listLabel} className="divide-y divide-border rounded-xl border border-border bg-surface">
-            {members.data.map((member) => (
-              <li key={member.user.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-                <span className="font-medium">
-                  {member.user.displayName}
-                  {member.user.id === me.data?.user.id && <span className="ml-1 text-muted-foreground">{messages.members.you}</span>}
-                </span>
-                <span className="flex-1 truncate text-sm text-muted-foreground">{member.user.email}</span>
-                <span className="text-sm">{messages.roles[member.role] ?? member.role}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+
+      <MemberList
+        can={can}
+        meId={me.data?.user.id}
+        onAnnounce={setAnnouncement}
+        onSecretIssued={(member, issued) =>
+          showCredentials(member.user.displayName, issued, messages.bots.issued(member.user.displayName))
+        }
+      />
     </section>
   )
 }
