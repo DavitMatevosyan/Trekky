@@ -22,7 +22,8 @@ export function DocPullRequests({ projectId, path }: { projectId: string; path: 
             <span className="text-xs text-muted-foreground">
               <RelativeTime value={pull.submittedAt} />
             </span>
-            {pull.status === 'open' && !pull.checksReadable && (
+            {/* Only once the state was read back from GitHub: right after a submit nothing has been asked yet. */}
+            {pull.status === 'open' && !pull.checksReadable && Date.parse(pull.statusCheckedAt) > Date.parse(pull.submittedAt) && (
               <span className="basis-full text-xs text-muted-foreground">{t.checksUnreadable}</span>
             )}
           </li>

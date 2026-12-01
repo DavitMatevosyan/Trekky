@@ -194,6 +194,10 @@ function DocsView({ project, path }: { project: Project; path: string | null }) 
   const tree = useDocsTree(project.id)
   const refresh = useRefreshDocs(project.id)
   const [announcement, setAnnouncement] = useState('')
+  // A message about the last edit (submitted, discarded) goes once the next edit or new doc starts.
+  useEffect(() => {
+    if (editing || creating) setAnnouncement('')
+  }, [editing, creating])
   const files = tree.data?.files
   const nodes = useMemo(() => buildDocTree(files ?? []), [files])
   const location = useMemo<DocsLocation | null>(

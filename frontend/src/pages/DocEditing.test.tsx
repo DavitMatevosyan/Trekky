@@ -43,10 +43,10 @@ const pullRequest = {
   htmlUrl: 'https://github.com/acme/handbook/pull/7',
   branch: 'docs/setup-a1b2c3',
   summary: 'Explain the setup\n\nMore.',
-  submittedAt: new Date().toISOString(),
+  submittedAt: '2026-11-27T10:00:00Z',
   status: 'open',
   checksReadable: true,
-  statusCheckedAt: new Date().toISOString(),
+  statusCheckedAt: '2026-11-27T10:00:00Z',
 }
 
 function draftBody(content: string, baseBlobSha: string | null, path = 'guide/setup.md') {
@@ -110,6 +110,11 @@ describe('Editing docs', () => {
     expect(await bodyOf(requestsTo(fetchFn, `POST ${draftsPath}/${draftId}/submit`)[0])).toEqual({ summary: 'Explain the setup' })
     // Back on the doc.
     expect(await screen.findByRole('article')).toBeInTheDocument()
+
+    // The message goes once the next edit starts.
+    await userEvent.click(screen.getByRole('link', { name: 'New doc' }))
+    expect(await screen.findByRole('textbox', { name: 'Path' })).toBeInTheDocument()
+    expect(screen.queryByText('Pull request #7 opened.')).toBeNull()
   })
 
   it('saves the draft by itself after a pause in typing', async () => {
@@ -292,7 +297,9 @@ describe('Editing docs', () => {
           items: [
             { ...pullRequest, status: 'checksRunning' },
             { ...pullRequest, id: 'x', number: 5, summary: 'Older', status: 'merged' },
-            { ...pullRequest, id: 'y', number: 3, summary: 'No checks', status: 'open', checksReadable: false },
+            { ...pullRequest, id: 'y', number: 3, summary: 'No checks', status: 'open', checksReadable: false, statusCheckedAt: '2026-11-27T10:05:00Z' },
+            // Just submitted: its state hasn't been read from GitHub yet, so nothing is said about checks.
+            { ...pullRequest, id: 'z', number: 9, summary: 'Fresh', status: 'open', checksReadable: false },
           ],
         }),
     })
@@ -301,7 +308,9 @@ describe('Editing docs', () => {
     expect(within(list).getByRole('link', { name: '#7 Explain the setup' })).toHaveAttribute('href', pullRequest.htmlUrl)
     expect(within(list).getByText('Checks running')).toBeInTheDocument()
     expect(within(list).getByText('Merged')).toBeInTheDocument()
-    expect(within(list).getByText(/needs the Checks permission/)).toBeInTheDocument()
+    expect(within(list).getAllByText(/needs the Checks permission/)).toHaveLength(1)
+    const readOnce = within(list).getByRole('link', { name: '#3 No checks' }).closest('li')
+    expect(readOnce).toHaveTextContent(/needs the Checks permission/)
   })
 
   it('lets viewers read but not edit', async () => {
