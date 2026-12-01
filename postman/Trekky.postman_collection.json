@@ -106,6 +106,14 @@
       "value": "README.md"
     },
     {
+      "key": "draftId",
+      "value": ""
+    },
+    {
+      "key": "draftEtag",
+      "value": ""
+    },
+    {
       "key": "botUserId",
       "value": ""
     },
@@ -1705,6 +1713,133 @@
             "method": "GET",
             "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/search?q=setup",
             "description": "Full-text search across the cached docs: every word must match, by prefix. At most 20 docs, best first, each with a snippet split into plain and matched runs. incomplete: true when some docs could not be searched."
+          }
+        },
+        {
+          "name": "List my drafts",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/drafts",
+            "description": "Your drafts in the project (TREK-76), most recently saved first. Members and above."
+          }
+        },
+        {
+          "name": "Create draft",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('created', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('draftId', pm.response.json().id);",
+                  "pm.collectionVariables.set('draftEtag', pm.response.headers.get('ETag'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"path\": \"{{docPath}}\",\n  \"content\": \"# Title\\n\\nNew text.\\n\",\n  \"baseBlobSha\": null\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/drafts",
+            "description": "Start a draft of a doc: baseBlobSha is the doc's ETag (without quotes) when it was opened, or null for a new doc. 409 with draftId when you already have a draft of it."
+          }
+        },
+        {
+          "name": "Get draft",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const etag = pm.response.headers.get('ETag');",
+                  "if (etag) pm.collectionVariables.set('draftEtag', etag);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/drafts/{{draftId}}",
+            "description": "One of your drafts, with its ETag."
+          }
+        },
+        {
+          "name": "Save draft",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('saved', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('draftEtag', pm.response.headers.get('ETag'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{draftEtag}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"# Title\\n\\nNew text, edited.\\n\",\n  \"baseBlobSha\": null\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/drafts/{{draftId}}",
+            "description": "Save the draft's whole text and base version. Needs If-Match (428 without, 412 when it was saved elsewhere since)."
+          }
+        },
+        {
+          "name": "Submit draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"summary\": \"Explain the setup\\n\\nWhy it changed.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/drafts/{{draftId}}/submit",
+            "description": "Commits the draft to a new branch docs/<slug>-<id> as the Trekky app (you as co-author) and opens a pull request against the project's branch. 409 with reason docChanged, currentBlobSha and currentContent when the doc changed on GitHub meanwhile; 422 when nothing changed."
+          }
+        },
+        {
+          "name": "Discard draft",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/drafts/{{draftId}}",
+            "description": "Deletes one of your drafts."
+          }
+        },
+        {
+          "name": "List doc pull requests",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/pull-requests?path={{docPath}}",
+            "description": "The pull requests submitted for a doc, newest first, with their state (read again from GitHub after a minute). checksReadable is false while the app lacks the Checks permission."
           }
         }
       ]

@@ -4,7 +4,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 /**
  * A stand-in for github.com and api.github.com in end-to-end tests (TREK-75), on the port the API is configured with
  * (playwright.config.ts). It answers only what Trekky asks: the app install page and code exchange, the installation
- * and repository checks of TREK-74, and the commits, trees, blobs and contents the docs viewer reads. Every installation
+ * and repository checks of TREK-74, the commits, trees, blobs and contents the docs viewer reads, and the branches,
+ * commits and pull requests the editor writes (TREK-76). Every installation
  * reaches one repository, `acme/handbook`, with the files below on branch `dev`.
  */
 
@@ -121,6 +122,76 @@ function contents(request: IncomingMessage, response: ServerResponse, path: stri
   )
 }
 
+/** What the API wrote (TREK-76): the branches it made (files changed on each), and the pull requests it opened. */
+export const writes = {
+  branches: new Map<string, Map<string, { content: Buffer; message: string }>>(),
+  pulls: [] as { number: number; title: string; body: string; head: string; base: string }[],
+}
+
+async function readJson(request: IncomingMessage): Promise<Record<string, unknown>> {
+  let body = ''
+  for await (const chunk of request) body += String(chunk)
+  return JSON.parse(body || '{}') as Record<string, unknown>
+}
+
+/** Branch creation, file commits and pull requests, with GitHub's checks on the file's SHA; `null` for anything else. */
+async function handleWrite(request: IncomingMessage, response: ServerResponse, rest: string): Promise<boolean> {
+  let match: RegExpExecArray | null
+  if (request.method === 'POST' && rest === '/git/refs') {
+    const { ref, sha } = (await readJson(request)) as { ref?: string; sha?: string }
+    const branch = ref?.replace(/^refs\/heads\//, '') ?? ''
+    if (sha !== COMMIT_SHA || !ref?.startsWith('refs/heads/') || writes.branches.has(branch)) {
+      json(response, { message: 'Reference already exists' }, 422)
+    } else {
+      writes.branches.set(branch, new Map())
+      json(response, { ref, object: { sha } }, 201)
+    }
+    return true
+  }
+  if (request.method === 'PUT' && (match = /^\/contents\/(.+)$/.exec(rest))) {
+    const path = match[1] ?? ''
+    const body = (await readJson(request)) as { message?: string; content?: string; branch?: string; sha?: string }
+    const changed = writes.branches.get(body.branch ?? '')
+    if (!changed) {
+      notFound(response)
+      return true
+    }
+    const current = changed.get(path)?.content ?? FILES[path]
+    const currentSha = current ? blobSha(current) : undefined
+    if (currentSha !== body.sha) {
+      json(response, { message: `${path} does not match ${body.sha ?? 'nothing'}` }, current && !body.sha ? 422 : 409)
+      return true
+    }
+    const content = Buffer.from(body.content ?? '', 'base64')
+    changed.set(path, { content, message: body.message ?? '' })
+    json(response, { content: { sha: blobSha(content) }, commit: { sha: sha1(`commit ${path} ${body.message}`) } }, current ? 200 : 201)
+    return true
+  }
+  if (request.method === 'POST' && rest === '/pulls') {
+    const body = (await readJson(request)) as { title?: string; body?: string; head?: string; base?: string }
+    const pull = { number: writes.pulls.length + 1, title: body.title ?? '', body: body.body ?? '', head: body.head ?? '', base: body.base ?? '' }
+    writes.pulls.push(pull)
+    json(response, { number: pull.number, html_url: `https://github.com/${REPOSITORY}/pull/${pull.number}` }, 201)
+    return true
+  }
+  if (request.method === 'GET' && (match = /^\/pulls\/(\d+)$/.exec(rest))) {
+    const pull = writes.pulls.find((p) => p.number === Number(match?.[1]))
+    if (pull) json(response, { number: pull.number, state: 'open', merged: false, merged_at: null, head: { sha: sha1(pull.head) } })
+    else notFound(response)
+    return true
+  }
+  if (request.method === 'GET' && /^\/pulls\/\d+\/reviews$/.test(rest)) {
+    json(response, [])
+    return true
+  }
+  if (request.method === 'GET' && /^\/commits\/[0-9a-f]+\/check-runs$/.test(rest)) {
+    // Every pull request's checks are still running here.
+    json(response, { total_count: 1, check_runs: [{ status: 'in_progress', conclusion: null }] })
+    return true
+  }
+  return false
+}
+
 async function handle(request: IncomingMessage, response: ServerResponse, webOrigin: string) {
   const url = new URL(request.url ?? '/', 'http://fake')
   const path = decodeURIComponent(url.pathname)
@@ -176,8 +247,10 @@ async function handle(request: IncomingMessage, response: ServerResponse, webOri
   if (route === 'GET /installation/repositories') return json(response, { total_count: 1, repositories: [repository] })
 
   const prefix = `/repos/${REPOSITORY}`
-  if (!path.startsWith(prefix) || request.method !== 'GET') return notFound(response)
+  if (!path.startsWith(prefix)) return notFound(response)
   const rest = path.slice(prefix.length)
+  if (await handleWrite(request, response, rest)) return
+  if (request.method !== 'GET') return notFound(response)
   if (rest === '/branches/dev') return json(response, { name: 'dev', commit })
   if (rest === '/commits') return json(response, url.searchParams.get('sha') === 'dev' ? [commit] : [])
   if (rest === '/contents') return contents(request, response, '', url.searchParams.get('ref'))

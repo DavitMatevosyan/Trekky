@@ -106,6 +106,12 @@ internal sealed class ProjectRepositoryService(
         }
 
         var previous = created ? null : ProjectRepositoryEvents.Settings(link);
+
+        // Drafts and pull requests belong to a repository and docs folder (TREK-76, ADR-0035): moving the link to another
+        // drops them, in the same transaction as the change, so none is submitted to or read from the wrong place. They are
+        // deleted directly, not through tracked rows, so a draft autosaved meanwhile can't fail the Admin's change.
+        var dropDocsOfLink = !created && (link.RepositoryId != repository.Id || link.DocsPath != docsPath);
+
         link.InstallationRowId = installation.Id;
         link.RepositoryId = repository.Id;
         link.RepositoryFullName = repository.FullName;
@@ -126,7 +132,22 @@ internal sealed class ProjectRepositoryService(
 
         try
         {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            if (dropDocsOfLink)
+            {
+                // Read in the transaction, so every draft deleted below gets its event.
+                var linkId = link.Id;
+                foreach (var draft in await db.DocDrafts.AsNoTracking().Where(d => d.LinkId == linkId).ToListAsync(cancellationToken))
+                {
+                    db.AddActivityEvent(DocEditEvents.DroppedWithLink(draft, project.Key, actorId, now));
+                }
+
+                await db.DocDrafts.Where(d => d.LinkId == linkId).ExecuteDeleteAsync(cancellationToken);
+                await db.DocSubmissions.Where(s => s.LinkId == linkId).ExecuteDeleteAsync(cancellationToken);
+            }
+
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (Exception exception) when (exception is DbUpdateConcurrencyException
             || exception is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: GitHubDbContext.ProjectIndexName } })
