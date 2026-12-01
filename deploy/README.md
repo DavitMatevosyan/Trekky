@@ -95,7 +95,9 @@ Off until set up: the API answers 503 for GitHub and Settings shows "GitHub isn'
    - Homepage URL `https://<TREKKY_HOST>`; **Callback URL** `https://<TREKKY_HOST>/settings/github/callback`; tick
      **Request user authorization (OAuth) during installation** and keep **Expire user authorization tokens** ticked.
    - Webhook: off for now (TREK-79 adds it).
-   - Repository permissions: **Contents** read and write, **Pull requests** read and write, **Metadata** read. Nothing else.
+   - Repository permissions: **Contents** read and write, **Pull requests** read and write, **Checks** read-only (the
+     status of doc pull requests, TREK-76, ADR-0035), **Metadata** read. Nothing else. An app registered before TREK-76 gets
+     Checks added under Permissions & events; each installation then approves it in its settings on GitHub.
    - Where can it be installed: "Any account" for SaaS later, "Only on this account" to start.
 2. On the app's page: note the **Client ID** and the slug (`github.com/apps/<slug>`), generate a **client secret** and a
    **private key** (a `.pem` download).

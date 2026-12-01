@@ -92,6 +92,9 @@ Indexes: `(org_id, entity_id, event_id desc)` for item history, `(org_id, projec
 | `ProjectRepositoryLinked` | GitHub (TREK-74) | A project is linked to a repository (entity = the project) | `{ "repository": "acme/handbook", "docsPath": "docs/", "branch": "dev" }` |
 | `ProjectRepositoryChanged` | GitHub (TREK-74) | The link's repository, folder or branch changes; saving it unchanged records nothing | the new settings plus `"previous": { … }` |
 | `ProjectRepositoryUnlinked` | GitHub (TREK-74) | The link is removed, or its installation is disconnected | the removed settings plus `"reason": "unlinked" \| "installationDisconnected"` |
+| `DocDraftSaved` | GitHub (TREK-76) | A user creates or saves a draft of a doc (entity = the project); saving it unchanged records nothing | `{ "draftId": "…", "path": "guide/setup.md", "baseBlobSha": "…" \| null }` — never the draft's text |
+| `DocDraftDiscarded` | GitHub (TREK-76) | A user discards a draft, or an Admin links the project to another repository or docs folder (then the actor is the Admin) | as `DocDraftSaved`, plus `"reason": "linkChanged"` in the second case |
+| `DocEditSubmitted` | GitHub (TREK-76) | A draft is submitted as a pull request (the draft is then gone) | as `DocDraftSaved`, plus `"branch"`, `"pullRequest": 42`, `"pullRequestUrl"` and `"summary"` |
 
 | `InviteSent` | Identity (TREK-47) | An invite is created or resent (entity = the invite, no key, no project) | `{ "email": "grace@example.com", "role": "viewer" }`, plus `"resent": true \| false` and `"expiresAt"` — never the link's token or its hash |
 | `InviteRevoked` | Identity (TREK-47) | An open invite is withdrawn | `{ "email": "…", "role": "…" }` |

@@ -289,6 +289,7 @@ public sealed partial class FakeGitHub : IAsyncDisposable
                     : Contents(id, owner, name, string.Empty, @ref)));
 
         MapDocs(app);
+        MapEdits(app);
     }
 
     private IResult Contents(long installationId, string owner, string name, string path, string branch)

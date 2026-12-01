@@ -138,3 +138,13 @@ export function defaultDoc(files: readonly { path: string }[]): string | null {
   }
   return null
 }
+
+/**
+ * The path as the API takes it (no leading `/`, no `.` or `..` or empty segments, ending in `.md` or `.markdown`), or
+ * `null`. Surrounding spaces are dropped.
+ */
+export function newDocPath(input: string): string | null {
+  const path = input.trim()
+  if (!path || path.startsWith('/') || path.includes('\\') || !isMarkdown(path)) return null
+  return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..') ? path : null
+}

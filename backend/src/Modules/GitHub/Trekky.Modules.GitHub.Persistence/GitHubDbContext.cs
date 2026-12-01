@@ -43,6 +43,13 @@ internal sealed class GitHubDbContext(DbContextOptions<GitHubDbContext> options)
     /// </summary>
     public const string SearchConfiguration = "simple";
 
+    public const string DocDraftsTable = "doc_drafts";
+
+    public const string DocSubmissionsTable = "doc_submissions";
+
+    /// <summary>One draft per user and doc; a violation means the user started the same draft twice at once.</summary>
+    public const string DocDraftUserPathIndexName = "ux_doc_drafts_link_user_path";
+
     public DbSet<GitHubInstallation> Installations => Set<GitHubInstallation>();
 
     public DbSet<ProjectRepository> ProjectRepositories => Set<ProjectRepository>();
@@ -50,6 +57,10 @@ internal sealed class GitHubDbContext(DbContextOptions<GitHubDbContext> options)
     public DbSet<DocTree> DocTrees => Set<DocTree>();
 
     public DbSet<DocFile> DocFiles => Set<DocFile>();
+
+    public DbSet<DocDraft> DocDrafts => Set<DocDraft>();
+
+    public DbSet<DocSubmission> DocSubmissions => Set<DocSubmission>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -140,6 +151,48 @@ internal sealed class GitHubDbContext(DbContextOptions<GitHubDbContext> options)
 
             // The generated tsvector column "search" and its GIN index are added in the migration's SQL and are not
             // mapped: only the search query reads them (DocsSearch).
+        });
+
+        modelBuilder.Entity<DocDraft>(draft =>
+        {
+            draft.ToTable(DocDraftsTable);
+            draft.HasKey(d => d.Id);
+            draft.Property(d => d.Id).ValueGeneratedNever();
+            draft.Property(d => d.Path).HasMaxLength(DocFile.PathMaxLength).IsRequired();
+            draft.Property(d => d.DocsPath).HasMaxLength(DocsPath.MaxLength).IsRequired();
+            draft.Property(d => d.BaseBlobSha).HasMaxLength(64);
+            draft.Property(d => d.Content).IsRequired();
+            draft.Property(d => d.Version).IsRowVersion();
+
+            // Unlinking the project or disconnecting its installation drops unsubmitted drafts with the link.
+            draft.HasOne<ProjectRepository>()
+                .WithMany()
+                .HasForeignKey(d => d.LinkId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            draft.HasIndex(d => new { d.LinkId, d.UserId, d.Path }).HasDatabaseName(DocDraftUserPathIndexName).IsUnique();
+            draft.HasIndex(d => d.OrgId).HasDatabaseName("ix_doc_drafts_org");
+        });
+
+        modelBuilder.Entity<DocSubmission>(submission =>
+        {
+            submission.ToTable(DocSubmissionsTable, table =>
+                table.HasCheckConstraint("ck_doc_submissions_pull_request_number", "pull_request_number > 0"));
+            submission.HasKey(s => s.Id);
+            submission.Property(s => s.Id).ValueGeneratedNever();
+            submission.Property(s => s.Path).HasMaxLength(DocFile.PathMaxLength).IsRequired();
+            submission.Property(s => s.Branch).HasMaxLength(BranchName.MaxLength).IsRequired();
+            submission.Property(s => s.PullRequestUrl).HasMaxLength(500).IsRequired();
+            submission.Property(s => s.Summary).HasMaxLength(DocSubmission.SummaryMaxLength).IsRequired();
+            submission.Property(s => s.Status).HasConversion<string>().HasMaxLength(32);
+
+            submission.HasOne<ProjectRepository>()
+                .WithMany()
+                .HasForeignKey(s => s.LinkId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            submission.HasIndex(s => new { s.LinkId, s.Path }).HasDatabaseName("ix_doc_submissions_link_path");
+            submission.HasIndex(s => s.OrgId).HasDatabaseName("ix_doc_submissions_org");
         });
     }
 }

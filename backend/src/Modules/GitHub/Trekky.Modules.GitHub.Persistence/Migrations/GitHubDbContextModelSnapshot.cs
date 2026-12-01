@@ -23,6 +23,85 @@ namespace Trekky.Modules.GitHub.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Trekky.Modules.GitHub.Domain.DocDraft", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BaseBlobSha")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("base_blob_sha");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DocsPath")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("docs_path");
+
+                    b.Property<Guid>("LinkId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("link_id");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_id");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("path");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<long>("RepositoryId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("repository_id");
+
+                    b.Property<DateTimeOffset?>("SubmittingAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitting_at");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_doc_drafts");
+
+                    b.HasIndex("OrgId")
+                        .HasDatabaseName("ix_doc_drafts_org");
+
+                    b.HasIndex("LinkId", "UserId", "Path")
+                        .IsUnique()
+                        .HasDatabaseName("ux_doc_drafts_link_user_path");
+
+                    b.ToTable("doc_drafts", "github");
+                });
+
             modelBuilder.Entity("Trekky.Modules.GitHub.Domain.DocFile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -95,6 +174,93 @@ namespace Trekky.Modules.GitHub.Persistence.Migrations
                     b.ToTable("doc_files", "github", t =>
                         {
                             t.HasCheckConstraint("ck_doc_files_size", "size >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Trekky.Modules.GitHub.Domain.DocSubmission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Branch")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("branch");
+
+                    b.Property<bool>("ChecksReadable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("checks_readable");
+
+                    b.Property<Guid>("LinkId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("link_id");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_id");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("path");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<int>("PullRequestNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("pull_request_number");
+
+                    b.Property<string>("PullRequestUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("pull_request_url");
+
+                    b.Property<long>("RepositoryId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("repository_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("StatusCheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("status_checked_at");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("summary");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_doc_submissions");
+
+                    b.HasIndex("OrgId")
+                        .HasDatabaseName("ix_doc_submissions_org");
+
+                    b.HasIndex("LinkId", "Path")
+                        .HasDatabaseName("ix_doc_submissions_link_path");
+
+                    b.ToTable("doc_submissions", "github", t =>
+                        {
+                            t.HasCheckConstraint("ck_doc_submissions_pull_request_number", "pull_request_number > 0");
                         });
                 });
 
@@ -335,6 +501,16 @@ namespace Trekky.Modules.GitHub.Persistence.Migrations
                     b.ToTable("outbox", "github");
                 });
 
+            modelBuilder.Entity("Trekky.Modules.GitHub.Domain.DocDraft", b =>
+                {
+                    b.HasOne("Trekky.Modules.GitHub.Domain.ProjectRepository", null)
+                        .WithMany()
+                        .HasForeignKey("LinkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_doc_drafts_project_repositories_link_id");
+                });
+
             modelBuilder.Entity("Trekky.Modules.GitHub.Domain.DocFile", b =>
                 {
                     b.HasOne("Trekky.Modules.GitHub.Domain.DocTree", null)
@@ -343,6 +519,16 @@ namespace Trekky.Modules.GitHub.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_doc_files_doc_trees_tree_id");
+                });
+
+            modelBuilder.Entity("Trekky.Modules.GitHub.Domain.DocSubmission", b =>
+                {
+                    b.HasOne("Trekky.Modules.GitHub.Domain.ProjectRepository", null)
+                        .WithMany()
+                        .HasForeignKey("LinkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_doc_submissions_project_repositories_link_id");
                 });
 
             modelBuilder.Entity("Trekky.Modules.GitHub.Domain.DocTree", b =>
