@@ -1,0 +1,26 @@
+{
+  "name": "trekky-doc-checks",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "description": "Checks for pull requests that change only docs, run by .github/workflows/docs-pr.yml (TREK-77). See README.md.",
+  "scripts": {
+    "test": "node --test checks.test.ts"
+  },
+  "dependencies": {
+    "@mermaid-js/mermaid-cli": "12.2.0",
+    "markdown-it": "15.0.3",
+    "markdownlint": "0.42.2",
+    "puppeteer": "25.19.0"
+  },
+  "overrides": {
+    "katex": "^0.18.10",
+    "mermaid": "~12.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7"
+  }
+}

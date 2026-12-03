@@ -19,7 +19,7 @@ node tools/verify/run.ts e2e                # Playwright, line reporter (opt-in;
 
 The steps are `backend:restore|build|test` (`dotnet restore`, `build --no-restore`, `test --no-build`),
 `frontend:install|lint|test|build` (`npm ci`, `npm run lint`, Vitest with the dot reporter and only failing tests'
-console output, `npm run build`), `tools:types|test` (the tools under `tools/`), `smoke:infra` (`docker compose up -d
+console output, `npm run build`), `tools:install|types|test` (the tools under `tools/`), `smoke:infra` (`docker compose up -d
 --wait`) and `smoke:api` (starts the API, waits for `/api/v1/health` to say ok, stops it and everything it started).
 `tools/verify/README.md` lists every option.
 

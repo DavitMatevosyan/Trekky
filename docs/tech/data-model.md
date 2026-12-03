@@ -129,7 +129,7 @@ erDiagram
 | `id` | uuid | PK, UUIDv7 |
 | `org_id` | uuid | not null, RLS |
 | `project_id` | uuid | projects module id, no FK |
-| `project_key`, `number` | text, int | unique `(project_id, number)` and `(org_id, project_key, number)` (lookup by key); key = `project_key || '-' || number` |
+| `project_key`, `number` | text, int | unique `(project_id, number)` and `(org_id, project_key, number)` (lookup by key); key = `project_key \|\| '-' \|\| number` |
 | `type` | text | `epic`, `story`, `task`, `subtask`, `bug`, `tech_debt` (check constraint) |
 | `title` | text | 1–200 |
 | `description_md` | text | nullable, Markdown |

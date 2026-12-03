@@ -1,0 +1,98 @@
+# A docs pull request that a check or the AI review flagged waits for Davit (TREK-77, ADR-0038). When an approver
+# reviews a docs pull request on GitHub, this re-runs the "Docs gate" job of its newest Docs PR run, so the required
+# check follows the review:
+# - an approval of the current commit lets the gate pass and turn on auto-merge;
+# - "changes requested" turns auto-merge off and makes the gate fail until that approver approves;
+# - a dismissed review is decided again (a dismissed "changes requested" no longer blocks).
+#
+# This workflow must not have a job named "Docs gate": a skipped job of that name would count as a passed required
+# check (see docs-pr.yml). It runs no code from the repository.
+name: Docs PR approval
+
+on:
+  pull_request_review:
+    # dismissed: an approver's dismissed "changes requested" no longer blocks, so the gate is decided again.
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  approver-review:
+    name: Act on an approver's review
+    if: >-
+      (github.event.review.state == 'approved' || github.event.review.state == 'changes_requested'
+        || github.event.action == 'dismissed')
+      && github.event.pull_request.base.ref == 'dev'
+      && startsWith(github.event.pull_request.head.ref, 'docs/')
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APPROVERS: ${{ vars.DOCS_APPROVERS || github.repository_owner }}
+      REVIEWER: ${{ github.event.review.user.login }}
+      STATE: ${{ github.event.review.state }}
+      ACTION: ${{ github.event.action }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      REVIEWED_SHA: ${{ github.event.review.commit_id }}
+    steps:
+      - name: Re-run the gate
+        run: |
+          set -o pipefail
+          login=$(echo "$REVIEWER" | tr '[:upper:]' '[:lower:]')
+          if ! echo ",$APPROVERS," | tr '[:upper:]' '[:lower:]' | tr -d ' ' | grep -qF ",$login,"; then
+            echo "$REVIEWER is not a docs approver ($APPROVERS): nothing to do."
+            exit 0
+          fi
+
+          if [ "$STATE" = changes_requested ]; then
+            # Stop at once; the re-run gate below then fails too. Any API error fails this step.
+            auto=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json autoMergeRequest --jq '.autoMergeRequest != null')
+            if [ "$auto" = true ]; then
+              gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --disable-auto
+              echo "Auto-merge is off: $REVIEWER requested changes."
+            fi
+          elif [ "$ACTION" = dismissed ]; then
+            echo "$REVIEWER's review was dismissed: deciding the gate again."
+          elif [ "$REVIEWED_SHA" != "$HEAD_SHA" ]; then
+            echo "The approval is for an earlier commit: nothing to do."
+            exit 0
+          fi
+
+          # The newest Docs PR run for this commit: "<id> <status>", or nothing.
+          latest_run() {
+            gh run list --repo "$GITHUB_REPOSITORY" --workflow docs-pr.yml --event pull_request --commit "$HEAD_SHA" \
+              --limit 1 --json databaseId,status --jq '.[0] | select(. != null) | "\(.databaseId) \(.status)"'
+          }
+          # A run still going may have read the reviews before this one: wait until the newest run has finished
+          # (a newer run can replace the one first seen), then re-run its gate.
+          status=none
+          for _ in $(seq 1 90); do
+            run=$(latest_run)
+            if [ -z "$run" ]; then
+              echo "::warning::No Docs PR run for $HEAD_SHA yet; its gate will see this review when it runs."
+              exit 0
+            fi
+            read -r id status <<< "$run"
+            [ "$status" = completed ] && break
+            sleep 10
+          done
+          if [ "$status" != completed ]; then
+            echo "::error::Docs PR run $id did not finish in 15 minutes; re-run its Docs gate job by hand."
+            exit 1
+          fi
+          # A push while waiting started a newer run, whose own gate reads this review. Re-running the old run's gate
+          # would cancel the newer run (one concurrency group per pull request), so leave it.
+          current=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
+          if [ "$current" != "$HEAD_SHA" ]; then
+            echo "The pull request moved on to $current; its own Docs PR run decides the gate."
+            exit 0
+          fi
+          job=$(gh run view "$id" --repo "$GITHUB_REPOSITORY" --json jobs --jq '.jobs[] | select(.name == "Docs gate") | .databaseId')
+          gh run rerun "$id" --repo "$GITHUB_REPOSITORY" --job "$job"
+          echo "Re-ran the docs gate of run $id."
