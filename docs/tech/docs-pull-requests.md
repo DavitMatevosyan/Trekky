@@ -41,7 +41,8 @@ Code pull requests pass the Docs gate at once and merge as before.
 The Docs gate's log says why:
 - a check failed;
 - Claude requested changes;
-- there is no AI review yet.
+- there is no AI review yet;
+- it changes an image or another file the AI review can't read in full.
 
 Then, either:
 - **Fix it in Trekky** and submit again. That opens a new pull request; close the old one.
