@@ -1,0 +1,6 @@
+{
+  "$comment": "markdownlint rules for docs pull requests (TREK-77, ADR-0038). Kept outside the docs folder so a docs pull request cannot change them. MD013: prose is written as long lines. MD032: a list right after a paragraph line renders correctly (CommonMark), and Agreed ADRs that are locked use it.",
+  "default": true,
+  "MD013": false,
+  "MD032": false
+}

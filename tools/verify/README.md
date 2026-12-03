@@ -22,7 +22,8 @@ node tools/verify/run.ts e2e                      # Playwright with the line rep
 | --- | --- |
 | `backend:restore`, `backend:build`, `backend:test` | `dotnet restore`, `dotnet build --no-restore`, `dotnet test --no-build` (`backend`) |
 | `frontend:install`, `frontend:lint`, `frontend:test`, `frontend:build` | `npm ci`, `npm run lint`, `npm test -- --reporter=dot --silent=passed-only`, `npm run build` (`frontend`) |
-| `tools:types`, `tools:test` | `tsc -p` and `node --test` for `tools/notion-import`, `tools/token-usage`, `tools/verify` |
+| `tools:install` | `npm ci` in `tools/doc-checks` (the only tool with dependencies), without Mermaid's headless Chrome (`PUPPETEER_SKIP_DOWNLOAD`) |
+| `tools:types`, `tools:test` | `tsc -p` and `node --test` for `tools/notion-import`, `tools/token-usage`, `tools/verify`, `tools/doc-checks` |
 | `smoke:infra` | `docker compose up -d --wait` |
 | `smoke:api` | starts the API with `dotnet run --urls http://localhost:<port>`, waits up to 180 s for `/api/v1/health` to say `ok` and checks it is still running, then stops it and its child processes (also on Ctrl+C); refuses a port where anything listens on 127.0.0.1 or ::1 |
 | `e2e:playwright` | `npx playwright test --reporter=line` (`frontend`; Playwright starts the API and dev server) |

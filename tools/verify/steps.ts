@@ -7,12 +7,14 @@ export interface Step {
   /** Folder relative to the repo root. */
   cwd: string
   command: string
+  /** Extra environment variables for the command. */
+  env?: Record<string, string>
   /** Not part of a default run: only when picked by name or group. */
   optIn?: boolean
 }
 
-const toolFolders = ['notion-import', 'token-usage', 'verify']
-const toolTests = ['notion-import/plan.test.ts', 'token-usage/usage.test.ts', 'verify/verify.test.ts']
+const toolFolders = ['notion-import', 'token-usage', 'verify', 'doc-checks']
+const toolTests = ['notion-import/plan.test.ts', 'token-usage/usage.test.ts', 'verify/verify.test.ts', 'doc-checks/checks.test.ts']
 
 export const steps: Step[] = [
   { name: 'backend:restore', group: 'backend', cwd: 'backend', command: 'dotnet restore' },
@@ -23,6 +25,9 @@ export const steps: Step[] = [
   // Dot reporter; console output of passing tests (React's act() warnings) is left out.
   { name: 'frontend:test', group: 'frontend', cwd: 'frontend', command: 'npm test -- --reporter=dot --silent=passed-only' },
   { name: 'frontend:build', group: 'frontend', cwd: 'frontend', command: 'npm run build' },
+  // The docs checks (TREK-77) are the one tool with dependencies. Their tests need no browser, so Mermaid's headless
+  // Chrome is not downloaded here (as in CI); `npm ci` in tools/doc-checks fetches it for `check.ts mermaid`.
+  { name: 'tools:install', group: 'tools', cwd: 'tools/doc-checks', command: 'npm ci', env: { PUPPETEER_SKIP_DOWNLOAD: 'true' } },
   // The tools are type-checked with the frontend's TypeScript, as in CI.
   { name: 'tools:types', group: 'tools', cwd: 'frontend', command: toolFolders.map((t) => `npx tsc -p ../tools/${t}`).join(' && ') },
   { name: 'tools:test', group: 'tools', cwd: 'tools', command: `node --test --test-reporter=spec ${toolTests.join(' ')}` },

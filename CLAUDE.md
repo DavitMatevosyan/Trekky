@@ -25,6 +25,7 @@ docs/adr/                ADRs (template: 0000-template.md)
 tools/notion-import/     One-off import of the Notion task list into Trekky (TRK-21); Node, no dependencies
 tools/token-usage/       Claude token usage per TRK from local session transcripts (TREK-91, docs/token-usage.md); Node
 tools/verify/            Quiet runner for /verify and CI failure summaries (TREK-92); Node, no dependencies
+tools/doc-checks/        Checks for docs pull requests: paths, locked ADRs, lint, links, Mermaid (TREK-77, ADR-0038); Node + npm ci
 postman/                 Postman collection for manual API testing (ADR-0008)
 docker-compose.yml       Postgres 17, Mailpit (local only)
 docker/postgres/init/    Creates trekky_owner / trekky_app roles (local dev, tests and production)
@@ -63,18 +64,23 @@ node import.ts --dry-run                   # needs TREKKY_EMAIL / TREKKY_PASSWOR
 cd tools/token-usage
 npm test && ../../frontend/node_modules/.bin/tsc -p .   # tests + strict type check (CI runs both)
 node usage.ts --trk TREK-92                # token usage of one TRK; TREK-90 before/after numbers go in docs/token-usage.md
+
+cd tools/doc-checks
+npm ci && npm test && ../../frontend/node_modules/.bin/tsc -p .   # docs PR checks (TREK-77); npm ci fetches Mermaid's Chrome
+node check.ts all --base Trekky/dev --head HEAD   # the checks a docs PR gets, on committed trees (docs/tech/docs-pull-requests.md)
 ```
 
 ## How we work (non-negotiable)
 
 - **One TRK at a time, in order.** Every change belongs to an existing key from the task list (Notion `TRK-<n>`, or Trekky `TREK-<n>` after the switch, ADR-0016). Never invent a new key or jump ahead; if work is needed that has no TRK, ask Davit first.
 - **Buildable history.** Every TRK is verified locally (build, tests, lint, app starts) before it is pushed. If one TRK alone would leave the app not building or running, combine it with the TRKs it needs into one commit. A fix for a TRK goes under that same TRK key.
-- **Branches:** `TRK-42-short-description` off `dev`, squash-merged into `dev`. `dev` → `staging` → `main` are promoted by merge only, and promotions are paused for now (ADR-0032). All three are protected on GitHub (ADR-0022): PRs with the four CI checks green, no force-push or deletion. Admins, including Claude through `gh`, are not blocked by GitHub, so the rules below still apply.
+- **Branches:** `TRK-42-short-description` off `dev`, squash-merged into `dev`. `dev` → `staging` → `main` are promoted by merge only, and promotions are paused for now (ADR-0032). All three are protected on GitHub (ADR-0022): PRs with the four CI checks green (on `dev` also "Docs gate", which code PRs pass at once; ADR-0038), no force-push or deletion. Admins, including Claude through `gh`, are not blocked by GitHub, so the rules below still apply.
 - **Commits:** `TRK-42: <descriptive message>` — say what changed and why, with a body when it is not obvious.
 - **Davit gives requirements; Claude does the rest up to `dev` (ADR-0023 and ADR-0032, building on ADR-0013).**
   - Run `/verify` and the `code-reviewer` agent (plus an Opus review for a risky TRK, ADR-0037) and fix every must-fix finding. Then commit, push the `TRK-<n>-…` branch and open or update the PR to `dev`. Push only when both passed on the exact tree being committed, and run them again after every fix. If something could not be run, do not push and say what is missing. Stage only reviewed files.
   - Push only TRK branches (`TRK-<n>-…` or `TREK-<n>-…`, branched from `Trekky/dev`) and `ui-evidence` (ADR-0012). Never push directly to `dev`, `staging` or `main`, never force-push, and never amend, squash or rebase commits on the remote.
   - Merge a TRK PR yourself once it has its evidence comment and every required check is green: squash into `dev`. Its Trekky item is then Done (until TREK-49's bot account exists, tell Davit it is ready to move). Right before `gh pr merge`, check `gh pr view <n> --json state` is `OPEN`: a PR Davit closed is a no, so stop and ask. Never use admin rights past a red or missing check, and check `dev` before retrying a merge that failed on GitHub's side.
+  - Never approve, request changes on, dismiss a review on or merge a `docs/*` PR (ADR-0038): through Davit's `gh` login it would count as his decision, and those PRs wait for him. Tell him one waits and why.
   - Stop at `dev` (ADR-0032): no `dev` → `staging` or `staging` → `main` PRs, no deploys of `main` to the home host, no desktop release tags, until Davit asks to restart promotions. The home host runs `main` and installed desktop apps use it as their server, so merged work isn't visible there yet.
   - Ask Davit only for requirements and priorities, product decisions, anything that costs money, his accounts and credentials, and destructive operations on production data.
 - **Clean test runs.** Every UI or browser test run is arrange → test → validate → report → clean up: push the evidence (ADR-0012), then delete local screenshots, delete the test users, orgs and their data, and stop the API, dev server and browser started for the run.
