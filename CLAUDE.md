@@ -51,6 +51,8 @@ npm run lint && npm test && npm run build
 npm run dev                                # http://localhost:5173, proxies /api and /connect → 5080
 npm run generate:api                       # regenerate src/api/schema.d.ts from the running API (commit it)
 npm run e2e                                # Playwright; needs Postgres up, starts API + dev server if not running
+# browser checks and UI evidence: frontend/node_modules/.bin/playwright cli, from the repo root (skill playwright-cli,
+# /trk "Manual verification", TREK-94); no Playwright MCP server
 
 cd desktop                                 # needs Rust (MSVC) + VS C++ build tools; see desktop/README.md
 npm ci && npm test && npm run lint         # Rust unit tests, fmt + clippy

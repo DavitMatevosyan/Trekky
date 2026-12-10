@@ -83,8 +83,47 @@ git commit -m "TRK-<n>: <what changed and why>" -m "<body: details, trade-offs, 
   `gh run view --job <id> --log-failed`; the full log goes to the file it names). Don't use `gh pr checks --watch`
   (a table on every poll) or `gh run view --log` (the whole run). For a red E2E check, the `playwright-report`
   artifact's trace says more than the log. When the summary doesn't show the cause, send the `triage` agent to dig.
-- Post the manual verification comment (ADR-0012), wait for every required check to be green, then check `gh pr view <PR> --json state`. If Davit closed the PR, don't merge: stop and ask (ADR-0032). If it is still `OPEN`, merge it yourself, pinned to the reviewed commit: `gh pr merge <PR> --repo DavitMatevosyan/Trekky --squash --match-head-commit <full 40-character sha of the reviewed commit> --subject "TREK-<n>: <title> (#<PR>)"` (ADR-0023). If GitHub answers with an error, run `git fetch Trekky` and check `git log Trekky/dev` (or `gh pr view <PR> --json state,mergeCommit`) before any retry. Never `--admin`.
+- Run the manual verification below and post its comment (ADR-0012), wait for every required check to be green, then check `gh pr view <PR> --json state`. If Davit closed the PR, don't merge: stop and ask (ADR-0032). If it is still `OPEN`, merge it yourself, pinned to the reviewed commit: `gh pr merge <PR> --repo DavitMatevosyan/Trekky --squash --match-head-commit <full 40-character sha of the reviewed commit> --subject "TREK-<n>: <title> (#<PR>)"` (ADR-0023). If GitHub answers with an error, run `git fetch Trekky` and check `git log Trekky/dev` (or `gh pr view <PR> --json state,mergeCommit`) before any retry. Never `--admin`.
 - After the merge into `dev`, the `TREK` item is Done. Until TREK-49's bot account exists, tell Davit it is ready to move. For old `TRK` keys, tick the Notion checkbox. Then remove the worktree.
+
+### Manual verification (ADR-0012, TREK-94)
+
+Every PR gets one, right after it is opened: the real flow on the committed tree against the local stack, with
+screenshots. The browser is the Playwright CLI that comes with the e2e Playwright (`frontend/node_modules`, pinned by
+its `package-lock.json`). There is no Playwright MCP server: the CLI writes snapshots and screenshots to disk, and
+Claude reads only what it needs (about 40% cheaper on the same run, `docs/token-usage.md`).
+
+```bash
+# Bash tool (not PowerShell), from the repo root; one call can chain several steps
+pw="frontend/node_modules/.bin/playwright cli -s=trek-<n>"     # own session name: other sessions run browsers too
+$pw open http://localhost:5173/login
+$pw snapshot | grep -iE 'textbox|button'     # element refs (e12) for fill/click; filter instead of reading it all
+$pw fill e12 "uitest-trek<n>-a@example.com" && $pw click e20
+$pw find "Board"                             # search the page instead of a full snapshot
+$pw screenshot --filename=<scratchpad>/trek-<n>/01-<what-it-shows>.png
+$pw close
+```
+
+- The `playwright-cli` skill (`.claude/skills/playwright-cli`) lists every command. Read only the part you need, or
+  use `$pw <command> --help`. Where it says `playwright-cli`, use `$pw`. Never follow its `npm install -g
+  @playwright/cli` hint: that package is not pinned and needs an alpha Playwright. After a Playwright bump, run `frontend/node_modules/.bin/playwright cli install
+  --skills` from the repo root and commit the changed skill. `.playwright/cli.config.json` picks Playwright's own
+  Chromium (`npx playwright install chromium` in `frontend`, as for e2e), so the run is the same on Windows and in
+  cloud sessions.
+- Actions such as `open`, `click` and `fill` only link the snapshot file in `.playwright-cli/` (gitignored). `snapshot`
+  and `find` print it, so narrow them: `find <text>`, `snapshot <ref>`, `--depth=<n>`, or pipe through `grep`.
+- Screenshots: the viewport at CSS size (no `--hires`), and `--full-page` only when the check needs it. Save them in
+  the scratchpad, not the repo. Read each one once to check it shows what its name says and nothing private (the repo
+  is public).
+- API-only TRK: run the flow in the web app, then show the real API response in the browser. The tab keeps its tokens
+  in memory only (ADR-0003), so do it in one `run-code`: start `page.waitForRequest` for an `/api/v1` request, then
+  make the page send one (click a link in the app), take its `authorization` header, fetch the endpoint with it,
+  render the JSON on the page, and return nothing (`run-code` prints its return value). Never use `requests`,
+  `request` or `request-headers` there: they print the header. The token must never appear in a screenshot or in
+  the output.
+- Push the images to `ui-evidence` and post the comment as ADR-0012 says. Then clean up: `$pw close`, delete the
+  screenshots and `.playwright-cli/`, delete your `uitest-trek<n>-…` users and their orgs, and stop the API and
+  dev server you started. Never use `close-all` or `kill-all`: they also stop other sessions' browsers.
 
 ## 7. Stop at `dev` (ADR-0032)
 
