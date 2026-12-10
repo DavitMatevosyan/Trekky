@@ -1,11 +1,12 @@
 # One origin for the web app, the API and OpenIddict, so the SameSite=Strict session cookie reaches
 # /connect/authorize (ADR-0010). TREKKY_SITE_ADDRESS is `:80` behind Tailscale Funnel, which terminates HTTPS
 # (ADR-0015), or `localhost` to try the production stack on a laptop with Caddy's own CA.
-# TREKKY_API_UPSTREAM is the API's internal address (`api:8080` in Compose, the API app's name on Azure).
+# TREKKY_API_UPSTREAM is the API's internal address (`api:8080` in Compose, the API app's name on Azure);
+# TREKKY_MCP_UPSTREAM the MCP server's (`mcp:8080`, TREK-50).
 {$TREKKY_SITE_ADDRESS::80} {
 	# Static files only: compressing an API response makes Caddy change its ETag (a -gzip / -zstd suffix), and the
 	# If-Match the app sends back on an edit would then never match (412).
-	@compressible not path /api/* /connect/* /.well-known/*
+	@compressible not path /api/* /connect/* /.well-known/* /mcp /mcp/*
 	encode @compressible zstd gzip
 
 	header {
@@ -31,11 +32,28 @@
 		}
 	}
 
+	# MCP clients look for OAuth metadata before they use the configured headers (ADR-0039). There is none: answer 404,
+	# not the app's index.html.
+	@oauth_metadata path /.well-known/oauth-protected-resource* /.well-known/oauth-authorization-server*
+	handle @oauth_metadata {
+		respond 404
+	}
+
+	# The MCP server (TREK-50, ADR-0039) for Claude connectors and agents. Like the API it is told the request came in
+	# over HTTPS; it keeps the Host and scheme when it calls the API, so tokens are issued and checked for this origin.
+	# Its answers may be event streams, which Caddy passes on as they come.
+	@mcp path /mcp /mcp/*
+	handle @mcp {
+		reverse_proxy {$TREKKY_MCP_UPSTREAM:mcp:8080} {
+			header_up X-Forwarded-Proto https
+		}
+	}
+
 	# Vite fingerprints asset file names, so they can be cached for good. Everything else (index.html) is
 	# revalidated, so a deploy never leaves a browser on an old page pointing at deleted assets.
 	@assets path /assets/*
 	header @assets Cache-Control "public, max-age=31536000, immutable"
-	@not_assets not path /assets/* /api/* /connect/* /.well-known/*
+	@not_assets not path /assets/* /api/* /connect/* /.well-known/* /mcp /mcp/*
 	header @not_assets Cache-Control "no-cache"
 
 	# The single-page app: unknown paths serve index.html and the router takes over.
