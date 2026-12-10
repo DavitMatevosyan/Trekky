@@ -15,6 +15,7 @@ So every entity must be machine-readable from day one: stable keys, structured f
 backend/                 .NET 10 modular monolith
   Trekky.slnx
   src/Trekky.Api/        Host: wiring, /api/v1 group, OpenAPI, health
+  src/Trekky.Mcp/        MCP server for Claude: its own host and image, every tool calls the REST API as the caller (ADR-0039)
   src/Trekky.SharedKernel/   IModule contract and cross-cutting primitives only (incl. ITenantContext)
   src/Trekky.Persistence/    EF Core + Npgsql wiring, tenant context, RLS helpers, dev migrator
   src/Modules/<Name>/      One folder per module (added per TRK): Trekky.Modules.<Name>.{Api,Application,Domain,Infrastructure,Persistence} (ADR-0009)
@@ -29,7 +30,7 @@ tools/doc-checks/        Checks for docs pull requests: paths, locked ADRs, lint
 postman/                 Postman collection for manual API testing (ADR-0008)
 docker-compose.yml       Postgres 17, Mailpit (local only)
 docker/postgres/init/    Creates trekky_owner / trekky_app roles (local dev, tests and production)
-deploy/                  Production Compose for the home host (ADR-0015): Caddy (web), API, migrate, Postgres, backup, Tailscale Funnel (deploy/README.md)
+deploy/                  Production Compose for the home host (ADR-0015): Caddy (web), API, MCP, migrate, Postgres, backup, Tailscale Funnel (deploy/README.md)
 ```
 
 ## Commands
@@ -42,7 +43,8 @@ docker compose up -d                       # infra (copy .env.example to .env fi
 cd backend
 dotnet build                               # warnings are errors
 dotnet test                                # needs Docker running (Testcontainers starts Postgres)
-dotnet run --project src/Trekky.Api        # http://localhost:5080, /api/v1/health (or run config "Trekky" in Rider: infra + API + web)
+dotnet run --project src/Trekky.Api        # http://localhost:5080, /api/v1/health (or run config "Trekky" in Rider: infra + API + MCP + web)
+dotnet run --project src/Trekky.Mcp        # MCP server on http://localhost:5070/mcp, calls the API on :5080 (src/Trekky.Mcp/README.md)
 dotnet tool restore && dotnet ef migrations add <Name> --context <Module>DbContext -p src/Modules/<Module>/Trekky.Modules.<Module>.Persistence -s src/Trekky.Api -o Migrations
 
 cd frontend

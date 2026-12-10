@@ -9,6 +9,7 @@ x-api: &api
   image: trekky-prod-api
   build:
     context: ../backend
+    target: api
   environment:
     ASPNETCORE_ENVIRONMENT: Production
     # Caddy is the only way in and passes the public scheme on; trust its X-Forwarded-* so OpenIddict and the
@@ -85,6 +86,27 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # The Trekky MCP server (TREK-50, ADR-0039) at https://<TREKKY_HOST>/mcp, for Claude connectors and agents. It holds
+  # no credentials: each caller sends a bot's client id and secret (or a Trekky token), and it calls the API on this
+  # network as that caller.
+  mcp:
+    image: trekky-prod-mcp
+    build:
+      context: ../backend
+      target: mcp
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # Caddy passes the public scheme on, as for the API; the MCP server hands the public origin to the API, which
+      # issues and checks tokens for that origin.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Mcp__ApiBaseUrl: http://api:8080
+      # Only the public name (with its port, if any): the Host goes on to the API and into the token cache's key, so
+      # requests for any other name are refused.
+      Mcp__PublicHost: ${TREKKY_HOST:?Set TREKKY_HOST in deploy/.env}
+    depends_on:
+      - api
+
   web:
     build:
       context: ../frontend
@@ -101,6 +123,7 @@ services:
       - caddy-config:/config
     depends_on:
       - api
+      - mcp
 
   # Public HTTPS on https://<TS_HOSTNAME>.<tailnet>.ts.net through Tailscale Funnel (deploy/README.md).
   tailscale:

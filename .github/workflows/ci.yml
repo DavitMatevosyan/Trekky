@@ -71,6 +71,7 @@ jobs:
       - uses: actions/checkout@v7
       # The production images (deploy/docker-compose.yml, ADR-0015) still build after every change.
       - run: docker build -t trekky-api backend
+      - run: docker build --target mcp -t trekky-mcp backend
       - run: docker build -t trekky-web frontend
       - run: docker build -t trekky-backup deploy/backup
       - name: Compose file is valid

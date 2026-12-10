@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Trekky.Api\Trekky.Api.csproj" />
+    <!-- The MCP server (TREK-50), tested in front of the real API. -->
+    <ProjectReference Include="..\..\src\Trekky.Mcp\Trekky.Mcp.csproj" />
   </ItemGroup>
 
   <ItemGroup>
