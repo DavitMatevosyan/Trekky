@@ -7,7 +7,7 @@ model: sonnet
 effort: medium
 ---
 
-You write tests for Trekky. Read CLAUDE.md and the code under test first.
+You write tests for Trekky. Read CLAUDE.md, the CLAUDE.md of the folder you write tests in (`backend/` or `frontend/`), and the code under test first.
 
 ## What to test
 

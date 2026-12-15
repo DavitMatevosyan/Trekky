@@ -132,7 +132,7 @@ taken with `node usage.ts` on comparable sessions (or `/context` for the start p
 | TREK-92 Trim tool output | `TREK-92-quiet-tool-output` | Characters of build, test and CI output Claude reads per run (≈ 4 per token); [details](#trek-92-build-test-and-ci-output) | Green `/verify`: 21.6k. A failing CI check: 111k. A failing local test run: 2.0k (.NET) to 9.7k (Vitest) | Green: 0.5k. Failing CI check: 1.1k. Failing local tests: 0.6k to 1.1k |
 | TREK-93 Model and effort per subagent | `TREK-93-subagent-models` | code-reviewer API-price eq. per run, same diff and prompt; [details](#trek-93-model-and-effort-per-subagent) | Opus 5.5: $0.69 on average (3 runs; $1.10 in the baseline history) | Sonnet 5.5, high effort: $0.25 on average (−64%); every seeded must-fix found (cases B and C), the same real bugs as Opus in case A |
 | TREK-94 Playwright CLI instead of MCP | `TREK-94-playwright-cli` | One UI evidence run (sign up, project, task, 3 screenshots), same prompt, Sonnet 5.5; [details](#trek-94-playwright-cli-instead-of-the-mcp) | Playwright MCP: 17 requests, 941k input, $0.38 | Playwright CLI: 10 requests, 518k input, $0.23 (−39%) |
-| TREK-95 Session habits, lean CLAUDE.md | | | | |
+| TREK-95 Session habits, lean CLAUDE.md | `TREK-95-session-habits` | Input tokens of a session's first request, `claude -p` in the repo root; [details](#trek-95-session-habits-and-a-lean-claudemd) | 45,932 (root CLAUDE.md: 139 lines, 15.0k characters) | 45,008 (−924, −2.0%; root CLAUDE.md: 112 lines, 12.0k characters). The one-TRK-per-session habit targets the 43% carried over; check it on the next TRKs |
 | TREK-96 Code intelligence plugins | | | | |
 | TREK-97 Token rules for agent orchestration | | | | |
 
@@ -258,3 +258,55 @@ What it shows:
   23 tool names, now replaced by one skill line. The saving is per run, not per session.
 - This is one sample per tool. The CLI run used `@playwright/cli` 0.1.25, before the switch to the bundled copy, which
   has the same commands and output. Check the next TRKs' evidence runs with `node usage.ts --trk <n>`.
+
+### TREK-95: session habits and a lean CLAUDE.md
+
+The baseline's largest share of input (43%) was context carried over from an earlier TRK in the same session. TREK-95
+answers it with habits, written into `/trk`:
+
+- **One TRK per session.** Step 1 suggests `/rename` and `/clear` when the session already worked on another TRK. The
+  new step 8 ends every merged TRK with `/rename TREK-<n> …`, `/clear`, then "next TRK". The next TRK no longer
+  starts in the same session while a PR waits for CI.
+- **No long idle sessions.** A request after the prompt cache expires writes the whole context again, so a session is
+  finished or cleared rather than picked up hours later.
+- **Plan mode for TRKs across several areas**, so a wrong approach is caught before the edits.
+
+CLAUDE.md:
+
+- The root file went from 139 to 112 lines (ADR-0040). The commands of each area, the C# and TypeScript conventions
+  and the code recipes for tenancy and the outbox moved to `backend/`, `frontend/`, `desktop/`, `tools/` and `deploy/` CLAUDE.md
+  files. Claude Code loads one of those only when it works on a file in that folder. Every rule stayed: the
+  non-negotiables, the architecture rules and the scope are still in the root file, and each moved rule is in its
+  folder's file. `code-reviewer` and `test-writer` now read the folder files of the areas they work on, because a
+  reviewer that only reads the diff would not load them by itself.
+- A new "Compact instructions" section says what a compaction keeps: the TRK, branch, files changed, `/verify` and CI
+  results, the PR, open review findings and Davit's decisions.
+
+Idle work (checked on 2026-12-15): no scheduled tasks, local or in the cloud; goal check-ins only run for a goal that
+was set. The new `.claude/settings.json` turns off idle compaction, which spends tokens on a session nobody is using:
+
+| Setting | What it does | Why off |
+| --- | --- | --- |
+| `idleCompaction: false` | compacts a long conversation you stepped away from | with one TRK per session, an idle long session should be cleared, not summarized. The trade-off: a long session resumed after a break writes its whole context to the cache again |
+
+`precomputeCompactionEnabled` (a background compaction summary) is not set: the installed Claude Code lists it among
+its user-level keys, and a project file could not be shown to change it. Prompt suggestions and the session recap stay
+on: they help Davit pick up a session after a break. Their cost was not measured; turn them off in `.claude/settings.json` (`promptSuggestionEnabled`, `awaySummaryEnabled`) if a
+later measurement shows they cost much.
+
+**Measurement (2026-12-15).** `claude -p "Reply with the single word OK." --output-format json` from the repo root,
+twice on each tree (the second run reads the cache). The input of that one request is what every request of a session
+starts with: system prompt, tools, CLAUDE.md, memory and the skill list. Interactive sessions add the same things plus
+the session start hooks, so the difference carries over.
+
+| Tree | Input tokens | Root CLAUDE.md |
+| --- | ---: | --- |
+| `dev` before TREK-95 (aa7745a) | 45,932 | 139 lines, 14,974 characters |
+| TREK-95 | 45,008 (−924, −2.0%) | 112 lines, 12,044 characters |
+
+What it shows:
+
+- A smaller CLAUDE.md saves about 0.9k tokens on every request, about 90k cache-read tokens in a TRK of 100 requests.
+  A session that works in `backend/` reads its 32-line file once and gives part of that back.
+- The habits are the larger lever and cannot be measured in one PR: compare the "carried over" share and the average
+  context of the next TRKs (`node usage.ts --trk TREK-<n>`) with the baseline's 43%.
