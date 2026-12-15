@@ -133,7 +133,7 @@ taken with `node usage.ts` on comparable sessions (or `/context` for the start p
 | TREK-93 Model and effort per subagent | `TREK-93-subagent-models` | code-reviewer API-price eq. per run, same diff and prompt; [details](#trek-93-model-and-effort-per-subagent) | Opus 5.5: $0.69 on average (3 runs; $1.10 in the baseline history) | Sonnet 5.5, high effort: $0.25 on average (−64%); every seeded must-fix found (cases B and C), the same real bugs as Opus in case A |
 | TREK-94 Playwright CLI instead of MCP | `TREK-94-playwright-cli` | One UI evidence run (sign up, project, task, 3 screenshots), same prompt, Sonnet 5.5; [details](#trek-94-playwright-cli-instead-of-the-mcp) | Playwright MCP: 17 requests, 941k input, $0.38 | Playwright CLI: 10 requests, 518k input, $0.23 (−39%) |
 | TREK-95 Session habits, lean CLAUDE.md | `TREK-95-session-habits` | Input tokens of a session's first request, `claude -p` in the repo root; [details](#trek-95-session-habits-and-a-lean-claudemd) | 45,932 (root CLAUDE.md: 139 lines, 15.0k characters) | 45,008 (−924, −2.0%; root CLAUDE.md: 112 lines, 12.0k characters). The one-TRK-per-session habit targets the 43% carried over; check it on the next TRKs |
-| TREK-96 Code intelligence plugins | | | | |
+| TREK-96 Code intelligence plugins | `TREK-96-lsp-plugins` | API-price eq. of 3 navigation questions, one headless run each, Opus 5.5; [details](#trek-96-lsp-code-intelligence-plugins) | Plugins off: $1.02, all answered with grep | Plugins on: $0.89 with 0 LSP calls (noise); LSP required: $1.12. Not adopted (ADR-0041) |
 | TREK-97 Token rules for agent orchestration | | | | |
 
 ### TREK-92: build, test and CI output
@@ -310,3 +310,46 @@ What it shows:
   A session that works in `backend/` reads its 32-line file once and gives part of that back.
 - The habits are the larger lever and cannot be measured in one PR: compare the "carried over" share and the average
   context of the next TRKs (`node usage.ts --trk TREK-<n>`) with the baseline's 43%.
+
+### TREK-96: LSP code-intelligence plugins
+
+The official `typescript-lsp` and `csharp-lsp` plugins (`claude-plugins-official`) give Claude an `LSP` tool: go to
+definition, find references, find implementations and call hierarchies, through `typescript-language-server` and
+`csharp-ls`. Each machine installs those servers itself. On Windows two versions matter: `csharp-ls` 0.29 and later
+need .NET 11, so the .NET 10 SDK takes 0.28.0, and the global `typescript` must be 5.x, because TypeScript 7 has no
+`tsserver.js`. With that, both servers worked: `findReferences` on `ITenantContext.OrgId` returned 26 references in 16
+files, and on `usePermissions` 26 references. A TypeScript request sent right after the server started returned only
+the declaration, because the project was still loading. The same request a few seconds later returned all of them.
+
+**Measurement (2026-12-15).** Three questions, one headless run each (`claude -p … --output-format json`, Opus 5.5,
+from the repo root on the TREK-96 branch), in four arms: plugins off, plugins on, plugins on with the proposed
+CLAUDE.md rule as an appended system prompt, and plugins on with LSP required for symbol lookups. The plugins were
+switched with `--settings '{"enabledPlugins":{…}}'`, so no file changed.
+
+- **q1 (C#, implementations):** which classes implement `IModule`, and where the host registers them.
+- **q2 (C#, references to a common name):** every place in `backend/src` that reads `ITenantContext.OrgId`.
+- **q3 (TypeScript, references):** which components call `usePermissions`, and which flags each one reads.
+
+| Arm | q1 | q2 | q3 | Total API-price eq. | LSP calls |
+| --- | --- | --- | --- | ---: | ---: |
+| Plugins off | 3 calls, 1 file, 138k, $0.29 | 4 calls, 2 files, 152k, $0.36 | 5 calls, 0 files, 293k, $0.37 | $1.02 | – |
+| Plugins on | 3 calls, 1 file, 138k, $0.29 | 5 calls, 2 files, 239k, $0.35 | 5 calls, 1 file, 187k, $0.26 | $0.89 | 0 |
+| On + CLAUDE.md rule | 6 calls, 1 file, 280k, $0.47 | 4 calls, 1 file, 191k, $0.34 | 7 calls, 1 file, 340k, $0.40 | $1.21 | 0 |
+| On + LSP required | 5 calls, 2 files, 144k, $0.33 | 18 calls, 13 files, 354k, $0.49 | 3 calls, 1 file, 140k, $0.30 | $1.12 | 2 |
+
+Each cell: tool calls, distinct files read, input tokens (all), API-price equivalent. Totals add the unrounded
+costs.
+
+What it shows:
+
+- Claude never chose LSP. With the plugins on, and even with the rule, it answered with grep. The `LSP` tool is
+  deferred and has to be loaded through tool search before its first call. Without LSP calls, the differences between
+  the first three arms come from how many greps each run made, not from the plugins.
+- Requiring LSP did not save anything. On q2 one `findReferences` call returned the list, and Claude then read 13 files
+  to check each hit. On q3 it ignored the requirement and grepped.
+- The answers agreed. LSP found one extra reader on q2, the implementation's own use in `TenantContext.Set`.
+- No type errors reached a headless session after edits. A separate run with the plugins on broke a type name in a
+  `.cs` and a `.ts` file with the Edit tool, saw no diagnostics in the following turns, and reverted both edits.
+- One run per cell, so small differences mean nothing. The finding that holds is that Claude does not use LSP here.
+
+Decision (ADR-0041): Trekky does not enable the plugins. The ADR says how to set them up again.
