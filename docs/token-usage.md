@@ -131,7 +131,7 @@ taken with `node usage.ts` on comparable sessions (or `/context` for the start p
 | --- | --- | --- | --- | --- |
 | TREK-92 Trim tool output | `TREK-92-quiet-tool-output` | Characters of build, test and CI output Claude reads per run (≈ 4 per token); [details](#trek-92-build-test-and-ci-output) | Green `/verify`: 21.6k. A failing CI check: 111k. A failing local test run: 2.0k (.NET) to 9.7k (Vitest) | Green: 0.5k. Failing CI check: 1.1k. Failing local tests: 0.6k to 1.1k |
 | TREK-93 Model and effort per subagent | `TREK-93-subagent-models` | code-reviewer API-price eq. per run, same diff and prompt; [details](#trek-93-model-and-effort-per-subagent) | Opus 5.5: $0.69 on average (3 runs; $1.10 in the baseline history) | Sonnet 5.5, high effort: $0.25 on average (−64%); every seeded must-fix found (cases B and C), the same real bugs as Opus in case A |
-| TREK-94 Playwright CLI instead of MCP | | | | |
+| TREK-94 Playwright CLI instead of MCP | `TREK-94-playwright-cli` | One UI evidence run (sign up, project, task, 3 screenshots), same prompt, Sonnet 5.5; [details](#trek-94-playwright-cli-instead-of-the-mcp) | Playwright MCP: 17 requests, 941k input, $0.38 | Playwright CLI: 10 requests, 518k input, $0.23 (−39%) |
 | TREK-95 Session habits, lean CLAUDE.md | | | | |
 | TREK-96 Code intelligence plugins | | | | |
 | TREK-97 Token rules for agent orchestration | | | | |
@@ -225,3 +225,36 @@ The replayed Opus runs ($0.69) cost less than the baseline's average run ($1.10)
 reviews: in real TRKs a review is often resumed for a second or third round, and each round reads the earlier ones
 again. So compare like with like: after the next 2-3 TRKs, compare the `code-reviewer` rows of
 `node usage.ts --trk <n>` with the baseline's $1.10 a run on Opus.
+
+### TREK-94: Playwright CLI instead of the MCP
+
+Browser checks and UI evidence (ADR-0012) used the Playwright MCP server (`.mcp.json`, `@playwright/mcp`). Every
+action returned the page's accessibility snapshot into the context, and screenshots came back inline. Now `/trk`
+uses the Playwright CLI: `playwright cli`, which ships with the e2e suite's `@playwright/test` (1.64.1, pinned by
+`frontend/package-lock.json`). Its skill is in `.claude/skills/playwright-cli`, written by `playwright cli install
+--skills`, and `.playwright/cli.config.json` picks Playwright's own Chromium. `.mcp.json` is gone.
+
+The TRK asked for the separate `@playwright/cli` package. It ships the same CLI (one help line differs) but depends on
+an alpha build of `playwright-core` (0.1.25 needs 1.66.0-alpha). The copy inside the e2e Playwright adds no package,
+uses a stable release, and moves with the e2e version.
+
+**Measurement (2026-12-03).** One evidence run on the local stack: sign up, create a project and a task, then
+screenshot the task, the board and the list, and look at each screenshot once. Two fresh subagents ran the same
+prompt on Sonnet 5.5, one allowed only the MCP tools and the other only the CLI through Bash. Both passed every step.
+
+| Run | Requests | Tool calls | Input (all) | Cache writes | Output | Tool output (characters) | API-price eq. | Time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Playwright MCP | 17 | 28 | 941k | 65.7k | 2.6k | 18.9k (snapshots 14.5k) + 3 images | $0.38 | 42 s |
+| Playwright CLI | 10 | 12 | 518k | 39.1k | 2.5k | 8.9k + 3 images | $0.23 | 82 s |
+
+What it shows:
+
+- The CLI run cost 39% less, mostly because it needed fewer requests. One Bash call chained several actions and
+  filtered the snapshot with `grep` or `sed`. The MCP returns one snapshot per action and loads its tool schemas
+  through tool search (the larger cache writes).
+- The CLI run took longer (82 s against 42 s): each CLI call starts a Node process and talks to the browser daemon.
+  Wall time is not what TREK-90 optimizes.
+- The start prefix barely changes. This Claude Code version defers MCP tools, so the prefix held only the server's
+  23 tool names, now replaced by one skill line. The saving is per run, not per session.
+- This is one sample per tool. The CLI run used `@playwright/cli` 0.1.25, before the switch to the bundled copy, which
+  has the same commands and output. Check the next TRKs' evidence runs with `node usage.ts --trk <n>`.

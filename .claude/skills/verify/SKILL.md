@@ -30,6 +30,8 @@ console output, `npm run build`), `tools:install|types|test` (the tools under `t
   (`dotnet test --no-build --filter <Name>`, `npx vitest run <file>`).
 - Rerun only the failed step while fixing, then the whole runner once before the commit: the tree that is committed
   must have passed every step.
+- To check the running app in a browser (outside the e2e suite), use the Playwright CLI as `/trk`'s "Manual
+  verification" section shows (TREK-94). The repo has no Playwright MCP server.
 
 Effort (TREK-93): running the steps needs no particular level, so keep the session's; fixing a failure is part of the
 TRK, at the level `/trk` named. A long log or an unclear CI failure goes to the `triage` agent (Haiku), which returns
