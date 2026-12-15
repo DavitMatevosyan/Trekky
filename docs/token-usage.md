@@ -134,7 +134,7 @@ taken with `node usage.ts` on comparable sessions (or `/context` for the start p
 | TREK-94 Playwright CLI instead of MCP | `TREK-94-playwright-cli` | One UI evidence run (sign up, project, task, 3 screenshots), same prompt, Sonnet 5.5; [details](#trek-94-playwright-cli-instead-of-the-mcp) | Playwright MCP: 17 requests, 941k input, $0.38 | Playwright CLI: 10 requests, 518k input, $0.23 (−39%) |
 | TREK-95 Session habits, lean CLAUDE.md | `TREK-95-session-habits` | Input tokens of a session's first request, `claude -p` in the repo root; [details](#trek-95-session-habits-and-a-lean-claudemd) | 45,932 (root CLAUDE.md: 139 lines, 15.0k characters) | 45,008 (−924, −2.0%; root CLAUDE.md: 112 lines, 12.0k characters). The one-TRK-per-session habit targets the 43% carried over; check it on the next TRKs |
 | TREK-96 Code intelligence plugins | `TREK-96-lsp-plugins` | API-price eq. of 3 navigation questions, one headless run each, Opus 5.5; [details](#trek-96-lsp-code-intelligence-plugins) | Plugins off: $1.02, all answered with grep | Plugins on: $0.89 with 0 LSP calls (noise); LSP required: $1.12. Not adopted (ADR-0041) |
-| TREK-97 Token rules for agent orchestration | | | | |
+| TREK-97 Token rules for agent orchestration | `TREK-97-token-rules-agent-orchestration` | API-price eq. of one whole TRK, to set the v1.2 budgets; [details](#trek-97-token-rules-for-agent-orchestration) | No budget: recent TRKs cost $2.54 to $17.45 (median $8.74) with the main loop on Opus | Rules only (ADR-0042): $15 a story, $15 per story plus $15 for the orchestrator per epic run, to be checked on the first v1.2 epics |
 
 ### TREK-92: build, test and CI output
 
@@ -353,3 +353,31 @@ What it shows:
 - One run per cell, so small differences mean nothing. The finding that holds is that Claude does not use LSP here.
 
 Decision (ADR-0041): Trekky does not enable the plugins. The ADR says how to set them up again.
+
+### TREK-97: token rules for agent orchestration
+
+TREK-97 sets rules for work that doesn't exist yet: the v1.2 orchestrator (TREK-103), the desktop assistant
+(TREK-61), the MCP server (TREK-50) and the evals (TREK-67). So it measures what the budgets are based on, not a saving.
+`node usage.ts --trk TREK-<n>` on 2026-12-15, every session that worked on each TRK:
+
+| TRK | Days | Sessions | Requests | Input (all) | Output | API-price eq. | Subagents |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| TREK-120 (package bump) | 2026-12-11 | 1 | 53 | 6.1M | 40k | $2.54 | code-reviewer 2× $0.80 |
+| TREK-95 (CLAUDE.md split) | 2026-12-15 | 11 | 106 | 13.2M | 94k | $8.16 | code-reviewer 1× $1.19, web-fetch 1× $0.04 |
+| TREK-96 (LSP measurement) | 2026-12-15 | 16 | 156 | 12.6M | 76k | $8.74 | code-reviewer 1× $0.27 |
+| TREK-94 (Playwright CLI) | 2026-12-03..15 | 5 | 230 | 26.1M | 110k | $16.15 | general-purpose 2× $0.45, code-reviewer 3× $0.45 |
+| TREK-93 (subagent models) | 2026-12-01 | 2 | 190 | 37.5M | 153k | $17.45 | general-purpose 1× $5.62, code-reviewer 11× $3.82, triage 1× $0.01 |
+| TREK-92 (quiet tool output, left out) | 2026-11-27..30 | 2 | 285 | 52.9M | 281k | $37.88 | general-purpose 1× $20.79, code-reviewer 3× $5.13 |
+
+The session counts of TREK-95 and TREK-96 include their headless measurement runs. TREK-92 is left out of the range:
+more than half of its cost was one general-purpose subagent that ran before ADR-0037 set models per subagent.
+
+What it gives the budgets (ADR-0042):
+
+- With the main loop on Opus, a whole TRK costs a median of $8.74. An implementer on Sonnet, at half the price per
+  token, would cost about $4.40 for the same work. A $15 story budget leaves three times that for fixes and a second
+  review, and stops a story that goes in circles.
+- A story's Opus validator runs count against that story's budget. An epic run adds the orchestrator (planning,
+  waves, reports), so its first budget is $15 per story plus $15 for the orchestrator.
+- These are starting values. The first v1.2 epics record their spend per story with `node usage.ts --trk` and add a
+  row here, and the budgets in the workspace profile (TRK-42) follow.
