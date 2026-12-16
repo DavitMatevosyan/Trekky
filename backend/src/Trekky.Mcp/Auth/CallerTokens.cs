@@ -16,7 +16,8 @@ namespace Trekky.Mcp.Auth;
 /// the origin (the token's issuer depends on it), never under the secret itself. The API stays the judge of every
 /// credential: this only asks it.
 /// </summary>
-internal sealed class CallerTokens(IHttpClientFactory httpClients, IMemoryCache cache, TimeProvider timeProvider)
+internal sealed partial class CallerTokens(
+    IHttpClientFactory httpClients, IMemoryCache cache, TimeProvider timeProvider, ILogger<CallerTokens> logger)
 {
     public const int CacheSizeLimit = 10_000;
 
@@ -77,7 +78,17 @@ internal sealed class CallerTokens(IHttpClientFactory httpClients, IMemoryCache 
         using var response = await Api().SendAsync(message, cancellationToken);
         if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
-            // invalid_client and friends: unknown client, wrong or revoked secret, or not a bot.
+            // What a caller can cause stays quiet: invalid_client (unknown client, wrong or revoked secret, or not a
+            // bot), unauthorized_client (a public sign-in client such as trekky-web) and invalid_grant (the bot left
+            // its organization). Any other refusal is a set-up fault (the forwarded scheme or host, so the API refuses
+            // a non-HTTPS request or another issuer), which would otherwise look exactly like a wrong secret: log it,
+            // never the credentials.
+            var (error, description) = ReadError(await response.Content.ReadAsStringAsync(cancellationToken));
+            if (error is not ("invalid_client" or "unauthorized_client" or "invalid_grant"))
+            {
+                LogTokenRefused((int)response.StatusCode, error ?? "(none)", description ?? "(none)");
+            }
+
             return null;
         }
 
@@ -161,6 +172,27 @@ internal sealed class CallerTokens(IHttpClientFactory httpClients, IMemoryCache 
 
         throw new HttpRequestException("The token endpoint answered without an access token and its lifetime.");
     }
+
+    /// <summary>The OAuth <c>error</c> and <c>error_description</c> of a refused token request, when it has them.</summary>
+    private static (string? Error, string? Description) ReadError(string json)
+    {
+        try
+        {
+            return JsonNode.Parse(json) is JsonObject body
+                ? (Text(body["error"]), Text(body["error_description"]))
+                : (null, null);
+        }
+        catch (JsonException)
+        {
+            return (null, null);
+        }
+
+        static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "The Trekky API refused a client-credentials token request with {StatusCode} {Error}: {Description}. Check the forwarded scheme and host (deploy/README.md).")]
+    private partial void LogTokenRefused(int statusCode, string error, string description);
 
     private static string CacheKey(string kind, string origin, string credential)
         => $"caller:{kind}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{origin}\n{credential}")))}";

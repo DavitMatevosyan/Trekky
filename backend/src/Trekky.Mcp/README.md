@@ -57,7 +57,7 @@ variable instead.
 | `list_projects` | Projects with their keys and item counts |
 | `list_members` | People and bots, with id, name, email and role |
 | `search_work_items` | A project's items with the list's filters: text, status, type, assignee, parent, open only |
-| `get_work_item` | One item by key, with parent, children, allowed next statuses, comments and history |
+| `get_work_item` | One item by key, with parent, children, allowed next statuses and comments (20 a page); history only when asked for, and the description can be left out (ADR-0042) |
 | `create_work_item` | A new item in To Do, optionally under a parent |
 | `update_work_item` | Title, description, type, parent or assignee (`none` clears a parent or assignee) |
 | `change_status` | A workflow move; a move the workflow doesn't allow fails with the allowed statuses |

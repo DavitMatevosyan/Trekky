@@ -9,6 +9,9 @@ namespace Trekky.Mcp.Tools;
 [McpServerToolType]
 internal sealed class WorkItemReadTools(TrekkyApiClient api)
 {
+    // ADR-0042: an item's comments and history come capped and paginated, so one call stays small.
+    private const int DetailPageSize = 20;
+
     [McpServerTool(Name = "search_work_items", Title = "Search work items", ReadOnly = true, OpenWorld = false)]
     [Description("Lists a project's work items, newest update first, with optional filters that combine with AND (several values of one filter combine with OR). By default an epic in Done and everything under it are left out. Returns items, totalCount and nextCursor.")]
     public async Task<string> SearchWorkItemsAsync(
@@ -50,24 +53,34 @@ internal sealed class WorkItemReadTools(TrekkyApiClient api)
     }
 
     [McpServerTool(Name = "get_work_item", Title = "Get a work item", ReadOnly = true, OpenWorld = false)]
-    [Description("Gets one work item by its key (e.g. TREK-42): its fields, description, parent, children, the statuses it may move to next (allowedTransitions), and by default its comments and history (newest first, up to 50 each).")]
+    [Description("Gets one work item by its key (e.g. TREK-42): its fields, description, parent, children, the statuses it may move to next (allowedTransitions) and its comments (oldest first, 20 a page). Its history of changes (newest first, 20 a page) comes only when asked for.")]
     public async Task<string> GetWorkItemAsync(
         [Description("The item's key, e.g. TREK-42.")] string key,
+        [Description("Include the description (default true); false leaves the long text out.")] bool includeDescription = true,
         [Description("Include the comments (default true).")] bool includeComments = true,
-        [Description("Include the history of changes (default true).")] bool includeHistory = true,
+        [Description("comments.nextCursor from the previous call, to read the next page of comments.")] string? commentsCursor = null,
+        [Description("Include the history of changes (default false).")] bool includeHistory = false,
+        [Description("history.nextCursor from the previous call, to read the next page of history.")] string? historyCursor = null,
         CancellationToken cancellationToken = default)
     {
-        var item = (await api.WorkItemAsync(key, cancellationToken)).RequiredBody;
+        var item = (await api.WorkItemAsync(key, cancellationToken)).RequiredBody.DeepClone().AsObject();
         var id = item["id"]!.GetValue<string>();
-        var result = new JsonObject { ["item"] = item.DeepClone() };
+        if (!includeDescription)
+        {
+            item.Remove("descriptionMd");
+        }
+
+        var result = new JsonObject { ["item"] = item };
         if (includeComments)
         {
-            result["comments"] = (await api.GetAsync($"api/v1/work-items/{id}/comments", cancellationToken)).RequiredBody.DeepClone();
+            var page = new Query().Add("limit", DetailPageSize).Add("cursor", commentsCursor);
+            result["comments"] = (await api.GetAsync($"api/v1/work-items/{id}/comments{page}", cancellationToken)).RequiredBody.DeepClone();
         }
 
         if (includeHistory)
         {
-            result["history"] = (await api.GetAsync($"api/v1/work-items/{id}/history", cancellationToken)).RequiredBody.DeepClone();
+            var page = new Query().Add("limit", DetailPageSize).Add("cursor", historyCursor);
+            result["history"] = (await api.GetAsync($"api/v1/work-items/{id}/history{page}", cancellationToken)).RequiredBody.DeepClone();
         }
 
         return result.ToJsonString();

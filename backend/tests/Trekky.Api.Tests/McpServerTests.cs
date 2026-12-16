@@ -146,6 +146,40 @@ public sealed class McpServerTests(TrekkyApiFactory factory) : IDisposable
     }
 
     [Fact]
+    public async Task Get_work_item_stays_small_history_only_when_asked_comments_paged_description_optional()
+    {
+        using var owner = await AuthFlow.SignedUpUserAsync(factory);
+        await CreateProjectAsync(owner, "BIG");
+        await using var client = await ConnectAsync(await CreateBotAsync(owner, "Claude"));
+        await CallAsync(client, "create_work_item", new() { ["projectKey"] = "BIG", ["type"] = "task", ["title"] = "Busy", ["description"] = "A long text." });
+        for (var i = 1; i <= 21; i++)
+        {
+            await CallAsync(client, "add_comment", new() { ["key"] = "BIG-1", ["body"] = $"Comment {i}" });
+        }
+
+        // ADR-0042: no history unless asked for, comments 20 a page, and the description can be left out.
+        var first = await CallAsync(client, "get_work_item", new() { ["key"] = "BIG-1" });
+        Assert.False(first.TryGetProperty("history", out _));
+        Assert.Equal("A long text.", first.GetProperty("item").GetProperty("descriptionMd").GetString());
+        Assert.Equal(20, first.GetProperty("comments").GetProperty("items").GetArrayLength());
+
+        var second = await CallAsync(client, "get_work_item", new()
+        {
+            ["key"] = "BIG-1",
+            ["includeDescription"] = false,
+            ["commentsCursor"] = first.GetProperty("comments").GetProperty("nextCursor").GetString(),
+        });
+        Assert.False(second.GetProperty("item").TryGetProperty("descriptionMd", out _));
+        Assert.Equal(["Comment 21"], second.GetProperty("comments").GetProperty("items").EnumerateArray().Select(c => c.GetProperty("bodyMd").GetString()));
+        Assert.Equal(JsonValueKind.Null, second.GetProperty("comments").GetProperty("nextCursor").ValueKind);
+
+        // The outbox delivers the 22 events one by one; a next page exists once at least 21 are in.
+        var history = await WaitForAsync(client, "BIG-1", d => d.GetProperty("history").GetProperty("nextCursor").ValueKind == JsonValueKind.String);
+        Assert.Equal(JsonValueKind.String, history.GetProperty("history").GetProperty("nextCursor").ValueKind);
+        Assert.Equal(20, history.GetProperty("history").GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
     public async Task Bots_of_two_organizations_called_in_turn_each_see_only_their_own_work()
     {
         using var first = await AuthFlow.SignedUpUserAsync(factory);
@@ -301,12 +335,12 @@ public sealed class McpServerTests(TrekkyApiFactory factory) : IDisposable
 
     private static string Text(CallToolResult result) => string.Concat(result.Content.OfType<TextContentBlock>().Select(b => b.Text));
 
-    /// <summary>The item through get_work_item, once its history has caught up through the outbox.</summary>
+    /// <summary>The item through get_work_item with its history, once the history has caught up through the outbox.</summary>
     private static async Task<JsonElement> WaitForAsync(McpClient client, string key, Func<JsonElement, bool> ready)
     {
         for (var attempt = 0; ; attempt++)
         {
-            var detail = await CallAsync(client, "get_work_item", new() { ["key"] = key });
+            var detail = await CallAsync(client, "get_work_item", new() { ["key"] = key, ["includeHistory"] = true });
             if (ready(detail) || attempt == 50)
             {
                 return detail;
