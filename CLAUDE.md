@@ -16,6 +16,7 @@ that only apply there. Claude Code loads one when it works on a file in that fol
 
 ```
 backend/     .NET 10 modular monolith (Trekky.slnx): src/Trekky.Api (host, /api/v1, OpenAPI, health),
+             src/Trekky.Mcp (MCP server for Claude: own host and image, calls the REST API as the caller, ADR-0039),
              src/Trekky.SharedKernel (IModule and cross-cutting primitives only, incl. ITenantContext),
              src/Trekky.Persistence (EF Core + Npgsql, tenant context, RLS helpers, dev migrator),
              src/Modules/<Name>/ (one per module, ADR-0009), tests/ (xUnit, WebApplicationFactory<Program>)
@@ -25,7 +26,7 @@ desktop/     Trekky for Windows: Tauri 2 shell around the web app, MSI (ADR-0018
 docs/adr/    ADRs (template: 0000-template.md)
 tools/       notion-import (TRK-21), token-usage (TREK-91), verify (TREK-92), doc-checks (TREK-77, ADR-0038); Node
 postman/     Postman collection for manual API testing (ADR-0008)
-deploy/      Production Compose for the home host (ADR-0015)
+deploy/      Production Compose for the home host (ADR-0015): Caddy, API, MCP, migrate, Postgres, backup, Tailscale Funnel
 docker-compose.yml, docker/postgres/init/   Local Postgres 17 + Mailpit; creates the trekky_owner / trekky_app roles
 ```
 

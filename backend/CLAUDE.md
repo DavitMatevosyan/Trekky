@@ -10,7 +10,8 @@ Run them from `backend/`. For a full run, prefer `node tools/verify/run.ts backe
 dotnet build                               # warnings are errors
 dotnet test                                # needs Docker running (Testcontainers starts Postgres)
 dotnet test --no-build --filter <Name>     # one test while fixing it
-dotnet run --project src/Trekky.Api        # http://localhost:5080, /api/v1/health (or run config "Trekky" in Rider: infra + API + web)
+dotnet run --project src/Trekky.Api        # http://localhost:5080, /api/v1/health (or run config "Trekky" in Rider: infra + API + MCP + web)
+dotnet run --project src/Trekky.Mcp        # MCP server on http://localhost:5070/mcp, calls the API on :5080 (src/Trekky.Mcp/README.md)
 dotnet tool restore && dotnet ef migrations add <Name> --context <Module>DbContext -p src/Modules/<Module>/Trekky.Modules.<Module>.Persistence -s src/Trekky.Api -o Migrations
 ```
 
