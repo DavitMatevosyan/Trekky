@@ -19,7 +19,7 @@ node tools/verify/run.ts e2e                # Playwright, line reporter (opt-in;
 
 The steps are `backend:restore|build|test` (`dotnet restore`, `build --no-restore`, `test --no-build`),
 `frontend:install|lint|test|build` (`npm ci`, `npm run lint`, Vitest with the dot reporter and only failing tests'
-console output, `npm run build`), `tools:types|test` (the tools under `tools/`), `smoke:infra` (`docker compose up -d
+console output, `npm run build`), `tools:install|types|test` (the tools under `tools/`), `smoke:infra` (`docker compose up -d
 --wait`) and `smoke:api` (starts the API, waits for `/api/v1/health` to say ok, stops it and everything it started).
 `tools/verify/README.md` lists every option.
 
@@ -30,6 +30,8 @@ console output, `npm run build`), `tools:types|test` (the tools under `tools/`),
   (`dotnet test --no-build --filter <Name>`, `npx vitest run <file>`).
 - Rerun only the failed step while fixing, then the whole runner once before the commit: the tree that is committed
   must have passed every step.
+- To check the running app in a browser (outside the e2e suite), use the Playwright CLI as `/trk`'s "Manual
+  verification" section shows (TREK-94). The repo has no Playwright MCP server.
 
 Effort (TREK-93): running the steps needs no particular level, so keep the session's; fixing a failure is part of the
 TRK, at the level `/trk` named. A long log or an unclear CI failure goes to the `triage` agent (Haiku), which returns

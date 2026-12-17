@@ -4,7 +4,7 @@ Low-fidelity layouts for the main screens. They fix **what is on each screen and
 
 ## App shell
 
-```
+```text
 +--------------------------------------------------------------------------+
 | Trekky   [ Projects ▾ TRK ]          [ ⌕ Go to item…  Ctrl+K ]  [ DM ▾ ] |
 +--------------------------------------------------------------------------+
@@ -22,7 +22,7 @@ Low-fidelity layouts for the main screens. They fix **what is on each screen and
 
 ## Projects (after sign-up)
 
-```
+```text
 +--------------------------------------------------------------------------+
 | Projects                                              [ + New project ]  |
 |                                                                          |
@@ -40,7 +40,7 @@ New project
 
 ## List view
 
-```
+```text
 +--------------------------------------------------------------------------+
 | Key     Type   Title                       Status       Parent  Updated  |
 |--------------------------------------------------------------------------|
@@ -58,7 +58,7 @@ New project
 
 ## Item detail
 
-```
+```text
 +--------------------------------------------------------------------------+
 | ‹ TRK / TRK-14                                                           |
 |                                                                          |
@@ -94,7 +94,7 @@ History tab
 
 ## Board
 
-```
+```text
 +----------------------------------------------------------------------------+
 | To Do (3)          | In Progress (2)    | In Review (1)      | Done (8)    |
 |--------------------|--------------------|--------------------|-------------|
@@ -117,7 +117,7 @@ History tab
 
 ## Sign-up and log in
 
-```
+```text
 +------------------------------+     +------------------------------+
 | Create your Trekky account   |     | Log in to Trekky             |
 |                              |     |                              |

@@ -57,10 +57,10 @@ function printFailure(title: string, log: string, path: string, kind = classify(
 }
 
 /** Runs a shell command with all output in the log file; resolves with its exit code. */
-function runLogged(command: string, cwd: string, path: string): Promise<number> {
+function runLogged(command: string, cwd: string, path: string, env: Record<string, string> = {}): Promise<number> {
   return new Promise((done) => {
     const out = createWriteStream(path)
-    const child = spawn(command, { cwd: resolve(root, cwd), shell: true, env: childEnv })
+    const child = spawn(command, { cwd: resolve(root, cwd), shell: true, env: { ...childEnv, ...env } })
     child.stdout.pipe(out, { end: false })
     child.stderr.pipe(out, { end: false })
     child.on('error', (error) => out.write(`\n${error.message}\n`))
@@ -176,7 +176,7 @@ async function runLocal(picks: string[]): Promise<number> {
     let note: string | undefined
     // --no-build only on binaries this run built: with --keep-going after a failed build, dotnet run builds (and fails).
     if (step.name === 'smoke:api') ({ ok, note } = await smokeApi(step, path, passed.has('backend:build')))
-    else ok = (await runLogged(step.command, step.cwd, path)) === 0
+    else ok = (await runLogged(step.command, step.cwd, path, step.env)) === 0
     if (ok) {
       passed.add(step.name)
       console.log(`pass  ${step.name}  ${seconds(start)}${note ? `  (${note})` : ''}`)

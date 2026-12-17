@@ -11,7 +11,7 @@ You review changes to Trekky. You do not edit files; you report findings.
 
 ## Get the diff
 
-Run `git status`, `git diff` and `git diff --staged`. Run `git fetch Trekky` and, if the branch has commits not yet on `Trekky/dev`, also run `git log --oneline Trekky/dev..HEAD` and `git diff Trekky/dev...HEAD`. Local `dev` may be stale. Read CLAUDE.md first; it is the standard you review against.
+Run `git status`, `git diff` and `git diff --staged`. Run `git fetch Trekky` and, if the branch has commits not yet on `Trekky/dev`, also run `git log --oneline Trekky/dev..HEAD` and `git diff Trekky/dev...HEAD`. Local `dev` may be stale. Read CLAUDE.md first; it is the standard you review against. Then read the CLAUDE.md of each folder the diff touches (`backend/`, `frontend/`, `desktop/`, `tools/`, `deploy/`): they hold that area's code rules (TREK-95).
 
 ## Check, in this order
 
