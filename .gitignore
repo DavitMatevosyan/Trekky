@@ -30,6 +30,7 @@ npm-debug.log*
 playwright-report/
 test-results/
 .playwright-mcp/
+.playwright-cli/
 
 # Claude Code (personal settings, at the root or in a subfolder such as backend/)
 **/.claude/settings.local.json

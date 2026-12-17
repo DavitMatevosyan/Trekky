@@ -57,6 +57,11 @@ jobs:
       # TREK-92: the quiet verification runner, checked the same way.
       - name: Verify tool (types + tests)
         run: npx tsc -p ../tools/verify && node --test ../tools/verify/verify.test.ts
+      # TREK-77: the docs pull request checks, which have their own dependencies (no browser needed here).
+      - name: Doc checks tool (types + tests)
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+        run: npm ci --prefix ../tools/doc-checks && npx tsc -p ../tools/doc-checks && node --test ../tools/doc-checks/checks.test.ts
 
   images:
     name: Docker images (build)
@@ -66,6 +71,7 @@ jobs:
       - uses: actions/checkout@v7
       # The production images (deploy/docker-compose.yml, ADR-0015) still build after every change.
       - run: docker build -t trekky-api backend
+      - run: docker build --target mcp -t trekky-mcp backend
       - run: docker build -t trekky-web frontend
       - run: docker build -t trekky-backup deploy/backup
       - name: Compose file is valid

@@ -7,8 +7,9 @@ router ports are opened and no domain is needed.
 | Service | What it does |
 | --- | --- |
 | `tailscale` | Tailscale Funnel (`--profile funnel`): the public HTTPS name, proxied to `web` |
-| `web` | Caddy: serves the built React app and proxies `/api`, `/connect` and `/.well-known/{openid-configuration,jwks}` to the API on the same origin (ADR-0010); security headers |
-| `api` | Trekky API (`backend/Dockerfile`), as `trekky_app` under RLS |
+| `web` | Caddy: serves the built React app and proxies `/api`, `/connect` and `/.well-known/{openid-configuration,jwks}` to the API on the same origin (ADR-0010), and `/mcp` to the MCP server; security headers |
+| `api` | Trekky API (`backend/Dockerfile`, target `api`), as `trekky_app` under RLS |
+| `mcp` | Trekky MCP server (`backend/Dockerfile`, target `mcp`): Claude connectors and agents call it with a bot's credentials, it calls the API as that bot (ADR-0039, `backend/src/Trekky.Mcp/README.md`) |
 | `migrate` | Same image, `--migrate`: applies EF Core migrations as `trekky_owner`, then exits; the API starts after it succeeds |
 | `postgres` | Postgres 17, not published outside the Docker network; roles created on first start (`postgres/10-roles.sh`) |
 | `backup` | Nightly `pg_dump -Fc` into `deploy/backups/`, 14 days kept, optionally copied off the machine (rclone, S3 API) |
@@ -46,6 +47,14 @@ Tailscale state in named volumes; certificates in `deploy/secrets/`; backups in 
    - `docker compose ps`: `migrate` exited with 0, the others are running.
    - `docker compose logs tailscale` shows the node logged in; the machine appears in the Tailscale admin console.
    - `curl https://<TREKKY_HOST>/api/v1/health` from any network returns `{"status":"ok"}`.
+   - `curl -i -X POST https://<TREKKY_HOST>/mcp` answers 401 with `WWW-Authenticate: Basic realm="Trekky"` (the MCP
+     server is up and asks for credentials). To connect Claude to it, see `backend/src/Trekky.Mcp/README.md`.
+   - With a bot's credentials (Members page, `backend/src/Trekky.Mcp/README.md`), an MCP `initialize` answers 200, which
+     proves the token exchange works through Caddy's forwarded headers (bash or Git Bash; the secret lands in the shell
+     history, so rotate it afterwards or use a bot made for the check):
+     `curl -i https://<TREKKY_HOST>/mcp -u "<clientId>:<clientSecret>" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'`.
+     A 401 with the right secret of a bot that is still a member is a set-up fault: `docker compose logs mcp` names the
+     API's reason.
    - `curl https://<TREKKY_HOST>/.well-known/openid-configuration` shows `"issuer": "https://<TREKKY_HOST>/"` (the login
      server must see the public name through Funnel; if it shows another name, sign-in fails).
    - If `tailscale` cannot reach `web` (502 from the public address), switch to the shared-network setup: give `web`

@@ -131,10 +131,10 @@ taken with `node usage.ts` on comparable sessions (or `/context` for the start p
 | --- | --- | --- | --- | --- |
 | TREK-92 Trim tool output | `TREK-92-quiet-tool-output` | Characters of build, test and CI output Claude reads per run (≈ 4 per token); [details](#trek-92-build-test-and-ci-output) | Green `/verify`: 21.6k. A failing CI check: 111k. A failing local test run: 2.0k (.NET) to 9.7k (Vitest) | Green: 0.5k. Failing CI check: 1.1k. Failing local tests: 0.6k to 1.1k |
 | TREK-93 Model and effort per subagent | `TREK-93-subagent-models` | code-reviewer API-price eq. per run, same diff and prompt; [details](#trek-93-model-and-effort-per-subagent) | Opus 5.5: $0.69 on average (3 runs; $1.10 in the baseline history) | Sonnet 5.5, high effort: $0.25 on average (−64%); every seeded must-fix found (cases B and C), the same real bugs as Opus in case A |
-| TREK-94 Playwright CLI instead of MCP | | | | |
-| TREK-95 Session habits, lean CLAUDE.md | | | | |
-| TREK-96 Code intelligence plugins | | | | |
-| TREK-97 Token rules for agent orchestration | | | | |
+| TREK-94 Playwright CLI instead of MCP | `TREK-94-playwright-cli` | One UI evidence run (sign up, project, task, 3 screenshots), same prompt, Sonnet 5.5; [details](#trek-94-playwright-cli-instead-of-the-mcp) | Playwright MCP: 17 requests, 941k input, $0.38 | Playwright CLI: 10 requests, 518k input, $0.23 (−39%) |
+| TREK-95 Session habits, lean CLAUDE.md | `TREK-95-session-habits` | Input tokens of a session's first request, `claude -p` in the repo root; [details](#trek-95-session-habits-and-a-lean-claudemd) | 45,932 (root CLAUDE.md: 139 lines, 15.0k characters) | 45,008 (−924, −2.0%; root CLAUDE.md: 112 lines, 12.0k characters). The one-TRK-per-session habit targets the 43% carried over; check it on the next TRKs |
+| TREK-96 Code intelligence plugins | `TREK-96-lsp-plugins` | API-price eq. of 3 navigation questions, one headless run each, Opus 5.5; [details](#trek-96-lsp-code-intelligence-plugins) | Plugins off: $1.02, all answered with grep | Plugins on: $0.89 with 0 LSP calls (noise); LSP required: $1.12. Not adopted (ADR-0041) |
+| TREK-97 Token rules for agent orchestration | `TREK-97-token-rules-agent-orchestration` | API-price eq. of one whole TRK, to set the v1.2 budgets; [details](#trek-97-token-rules-for-agent-orchestration) | No budget: recent TRKs cost $2.54 to $17.45 (median $8.74) with the main loop on Opus | Rules only (ADR-0042): $15 a story, $15 per story plus $15 for the orchestrator per epic run, to be checked on the first v1.2 epics |
 
 ### TREK-92: build, test and CI output
 
@@ -225,3 +225,159 @@ The replayed Opus runs ($0.69) cost less than the baseline's average run ($1.10)
 reviews: in real TRKs a review is often resumed for a second or third round, and each round reads the earlier ones
 again. So compare like with like: after the next 2-3 TRKs, compare the `code-reviewer` rows of
 `node usage.ts --trk <n>` with the baseline's $1.10 a run on Opus.
+
+### TREK-94: Playwright CLI instead of the MCP
+
+Browser checks and UI evidence (ADR-0012) used the Playwright MCP server (`.mcp.json`, `@playwright/mcp`). Every
+action returned the page's accessibility snapshot into the context, and screenshots came back inline. Now `/trk`
+uses the Playwright CLI: `playwright cli`, which ships with the e2e suite's `@playwright/test` (1.64.1, pinned by
+`frontend/package-lock.json`). Its skill is in `.claude/skills/playwright-cli`, written by `playwright cli install
+--skills`, and `.playwright/cli.config.json` picks Playwright's own Chromium. `.mcp.json` is gone.
+
+The TRK asked for the separate `@playwright/cli` package. It ships the same CLI (one help line differs) but depends on
+an alpha build of `playwright-core` (0.1.25 needs 1.66.0-alpha). The copy inside the e2e Playwright adds no package,
+uses a stable release, and moves with the e2e version.
+
+**Measurement (2026-12-03).** One evidence run on the local stack: sign up, create a project and a task, then
+screenshot the task, the board and the list, and look at each screenshot once. Two fresh subagents ran the same
+prompt on Sonnet 5.5, one allowed only the MCP tools and the other only the CLI through Bash. Both passed every step.
+
+| Run | Requests | Tool calls | Input (all) | Cache writes | Output | Tool output (characters) | API-price eq. | Time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Playwright MCP | 17 | 28 | 941k | 65.7k | 2.6k | 18.9k (snapshots 14.5k) + 3 images | $0.38 | 42 s |
+| Playwright CLI | 10 | 12 | 518k | 39.1k | 2.5k | 8.9k + 3 images | $0.23 | 82 s |
+
+What it shows:
+
+- The CLI run cost 39% less, mostly because it needed fewer requests. One Bash call chained several actions and
+  filtered the snapshot with `grep` or `sed`. The MCP returns one snapshot per action and loads its tool schemas
+  through tool search (the larger cache writes).
+- The CLI run took longer (82 s against 42 s): each CLI call starts a Node process and talks to the browser daemon.
+  Wall time is not what TREK-90 optimizes.
+- The start prefix barely changes. This Claude Code version defers MCP tools, so the prefix held only the server's
+  23 tool names, now replaced by one skill line. The saving is per run, not per session.
+- This is one sample per tool. The CLI run used `@playwright/cli` 0.1.25, before the switch to the bundled copy, which
+  has the same commands and output. Check the next TRKs' evidence runs with `node usage.ts --trk <n>`.
+
+### TREK-95: session habits and a lean CLAUDE.md
+
+The baseline's largest share of input (43%) was context carried over from an earlier TRK in the same session. TREK-95
+answers it with habits, written into `/trk`:
+
+- **One TRK per session.** Step 1 suggests `/rename` and `/clear` when the session already worked on another TRK. The
+  new step 8 ends every merged TRK with `/rename TREK-<n> …`, `/clear`, then "next TRK". The next TRK no longer
+  starts in the same session while a PR waits for CI.
+- **No long idle sessions.** A request after the prompt cache expires writes the whole context again, so a session is
+  finished or cleared rather than picked up hours later.
+- **Plan mode for TRKs across several areas**, so a wrong approach is caught before the edits.
+
+CLAUDE.md:
+
+- The root file went from 139 to 112 lines (ADR-0040). The commands of each area, the C# and TypeScript conventions
+  and the code recipes for tenancy and the outbox moved to `backend/`, `frontend/`, `desktop/`, `tools/` and `deploy/` CLAUDE.md
+  files. Claude Code loads one of those only when it works on a file in that folder. Every rule stayed: the
+  non-negotiables, the architecture rules and the scope are still in the root file, and each moved rule is in its
+  folder's file. `code-reviewer` and `test-writer` now read the folder files of the areas they work on, because a
+  reviewer that only reads the diff would not load them by itself.
+- A new "Compact instructions" section says what a compaction keeps: the TRK, branch, files changed, `/verify` and CI
+  results, the PR, open review findings and Davit's decisions.
+
+Idle work (checked on 2026-12-15): no scheduled tasks, local or in the cloud; goal check-ins only run for a goal that
+was set. The new `.claude/settings.json` turns off idle compaction, which spends tokens on a session nobody is using:
+
+| Setting | What it does | Why off |
+| --- | --- | --- |
+| `idleCompaction: false` | compacts a long conversation you stepped away from | with one TRK per session, an idle long session should be cleared, not summarized. The trade-off: a long session resumed after a break writes its whole context to the cache again |
+
+`precomputeCompactionEnabled` (a background compaction summary) is not set: the installed Claude Code lists it among
+its user-level keys, and a project file could not be shown to change it. Prompt suggestions and the session recap stay
+on: they help Davit pick up a session after a break. Their cost was not measured; turn them off in `.claude/settings.json` (`promptSuggestionEnabled`, `awaySummaryEnabled`) if a
+later measurement shows they cost much.
+
+**Measurement (2026-12-15).** `claude -p "Reply with the single word OK." --output-format json` from the repo root,
+twice on each tree (the second run reads the cache). The input of that one request is what every request of a session
+starts with: system prompt, tools, CLAUDE.md, memory and the skill list. Interactive sessions add the same things plus
+the session start hooks, so the difference carries over.
+
+| Tree | Input tokens | Root CLAUDE.md |
+| --- | ---: | --- |
+| `dev` before TREK-95 (aa7745a) | 45,932 | 139 lines, 14,974 characters |
+| TREK-95 | 45,008 (−924, −2.0%) | 112 lines, 12,044 characters |
+
+What it shows:
+
+- A smaller CLAUDE.md saves about 0.9k tokens on every request, about 90k cache-read tokens in a TRK of 100 requests.
+  A session that works in `backend/` reads its 32-line file once and gives part of that back.
+- The habits are the larger lever and cannot be measured in one PR: compare the "carried over" share and the average
+  context of the next TRKs (`node usage.ts --trk TREK-<n>`) with the baseline's 43%.
+
+### TREK-96: LSP code-intelligence plugins
+
+The official `typescript-lsp` and `csharp-lsp` plugins (`claude-plugins-official`) give Claude an `LSP` tool: go to
+definition, find references, find implementations and call hierarchies, through `typescript-language-server` and
+`csharp-ls`. Each machine installs those servers itself. On Windows two versions matter: `csharp-ls` 0.29 and later
+need .NET 11, so the .NET 10 SDK takes 0.28.0, and the global `typescript` must be 5.x, because TypeScript 7 has no
+`tsserver.js`. With that, both servers worked: `findReferences` on `ITenantContext.OrgId` returned 26 references in 16
+files, and on `usePermissions` 26 references. A TypeScript request sent right after the server started returned only
+the declaration, because the project was still loading. The same request a few seconds later returned all of them.
+
+**Measurement (2026-12-15).** Three questions, one headless run each (`claude -p … --output-format json`, Opus 5.5,
+from the repo root on the TREK-96 branch), in four arms: plugins off, plugins on, plugins on with the proposed
+CLAUDE.md rule as an appended system prompt, and plugins on with LSP required for symbol lookups. The plugins were
+switched with `--settings '{"enabledPlugins":{…}}'`, so no file changed.
+
+- **q1 (C#, implementations):** which classes implement `IModule`, and where the host registers them.
+- **q2 (C#, references to a common name):** every place in `backend/src` that reads `ITenantContext.OrgId`.
+- **q3 (TypeScript, references):** which components call `usePermissions`, and which flags each one reads.
+
+| Arm | q1 | q2 | q3 | Total API-price eq. | LSP calls |
+| --- | --- | --- | --- | ---: | ---: |
+| Plugins off | 3 calls, 1 file, 138k, $0.29 | 4 calls, 2 files, 152k, $0.36 | 5 calls, 0 files, 293k, $0.37 | $1.02 | – |
+| Plugins on | 3 calls, 1 file, 138k, $0.29 | 5 calls, 2 files, 239k, $0.35 | 5 calls, 1 file, 187k, $0.26 | $0.89 | 0 |
+| On + CLAUDE.md rule | 6 calls, 1 file, 280k, $0.47 | 4 calls, 1 file, 191k, $0.34 | 7 calls, 1 file, 340k, $0.40 | $1.21 | 0 |
+| On + LSP required | 5 calls, 2 files, 144k, $0.33 | 18 calls, 13 files, 354k, $0.49 | 3 calls, 1 file, 140k, $0.30 | $1.12 | 2 |
+
+Each cell: tool calls, distinct files read, input tokens (all), API-price equivalent. Totals add the unrounded
+costs.
+
+What it shows:
+
+- Claude never chose LSP. With the plugins on, and even with the rule, it answered with grep. The `LSP` tool is
+  deferred and has to be loaded through tool search before its first call. Without LSP calls, the differences between
+  the first three arms come from how many greps each run made, not from the plugins.
+- Requiring LSP did not save anything. On q2 one `findReferences` call returned the list, and Claude then read 13 files
+  to check each hit. On q3 it ignored the requirement and grepped.
+- The answers agreed. LSP found one extra reader on q2, the implementation's own use in `TenantContext.Set`.
+- No type errors reached a headless session after edits. A separate run with the plugins on broke a type name in a
+  `.cs` and a `.ts` file with the Edit tool, saw no diagnostics in the following turns, and reverted both edits.
+- One run per cell, so small differences mean nothing. The finding that holds is that Claude does not use LSP here.
+
+Decision (ADR-0041): Trekky does not enable the plugins. The ADR says how to set them up again.
+
+### TREK-97: token rules for agent orchestration
+
+TREK-97 sets rules for work that doesn't exist yet: the v1.2 orchestrator (TREK-103), the desktop assistant
+(TREK-61), the MCP server (TREK-50) and the evals (TREK-67). So it measures what the budgets are based on, not a saving.
+`node usage.ts --trk TREK-<n>` on 2026-12-15, every session that worked on each TRK:
+
+| TRK | Days | Sessions | Requests | Input (all) | Output | API-price eq. | Subagents |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| TREK-120 (package bump) | 2026-12-11 | 1 | 53 | 6.1M | 40k | $2.54 | code-reviewer 2× $0.80 |
+| TREK-95 (CLAUDE.md split) | 2026-12-15 | 11 | 106 | 13.2M | 94k | $8.16 | code-reviewer 1× $1.19, web-fetch 1× $0.04 |
+| TREK-96 (LSP measurement) | 2026-12-15 | 16 | 156 | 12.6M | 76k | $8.74 | code-reviewer 1× $0.27 |
+| TREK-94 (Playwright CLI) | 2026-12-03..15 | 5 | 230 | 26.1M | 110k | $16.15 | general-purpose 2× $0.45, code-reviewer 3× $0.45 |
+| TREK-93 (subagent models) | 2026-12-01 | 2 | 190 | 37.5M | 153k | $17.45 | general-purpose 1× $5.62, code-reviewer 11× $3.82, triage 1× $0.01 |
+| TREK-92 (quiet tool output, left out) | 2026-11-27..30 | 2 | 285 | 52.9M | 281k | $37.88 | general-purpose 1× $20.79, code-reviewer 3× $5.13 |
+
+The session counts of TREK-95 and TREK-96 include their headless measurement runs. TREK-92 is left out of the range:
+more than half of its cost was one general-purpose subagent that ran before ADR-0037 set models per subagent.
+
+What it gives the budgets (ADR-0042):
+
+- With the main loop on Opus, a whole TRK costs a median of $8.74. An implementer on Sonnet, at half the price per
+  token, would cost about $4.40 for the same work. A $15 story budget leaves three times that for fixes and a second
+  review, and stops a story that goes in circles.
+- A story's Opus validator runs count against that story's budget. An epic run adds the orchestrator (planning,
+  waves, reports), so its first budget is $15 per story plus $15 for the orchestrator.
+- These are starting values. The first v1.2 epics record their spend per story with `node usage.ts --trk` and add a
+  row here, and the budgets in the workspace profile (TRK-42) follow.

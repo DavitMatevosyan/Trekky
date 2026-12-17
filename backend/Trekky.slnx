@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Trekky.Api/Trekky.Api.csproj" />
+    <Project Path="src/Trekky.Mcp/Trekky.Mcp.csproj" />
     <Project Path="src/Trekky.Persistence/Trekky.Persistence.csproj" />
     <Project Path="src/Trekky.SharedKernel/Trekky.SharedKernel.csproj" />
   </Folder>
