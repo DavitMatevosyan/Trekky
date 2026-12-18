@@ -35,6 +35,7 @@ function withETag(body: unknown, etag: string, status = 200) {
 
 const historyPath = `GET /api/v1/work-items/${item.id}/history`
 const commentsPath = `GET /api/v1/work-items/${item.id}/comments`
+const docLinksPath = `GET /api/v1/work-items/${item.id}/doc-links`
 
 function historyEvent(n: number, eventType: string, payload: unknown, occurredAt = item.updatedAt, displayName: string | null = 'Davit') {
   return {
@@ -55,6 +56,7 @@ function renderItem(handlers: Parameters<typeof fakeApi>[0] = {}, path = '/TRK/i
     [itemPath]: () => withETag(item, '"7"'),
     [historyPath]: () => jsonResponse({ items: [createdEvent], nextCursor: null }),
     [commentsPath]: () => jsonResponse({ items: [], nextCursor: null }),
+    [docLinksPath]: () => jsonResponse({ docs: 'ok', items: [] }),
     ...handlers,
   })
   return { ...renderApp({ path, tokens: validTokens, fetchFn }), fetchFn }
@@ -754,6 +756,109 @@ describe('WorkItemPage', () => {
     })
   })
 
+  describe('docs (TREK-78)', () => {
+    const docsTreePath = `GET /api/v1/projects/${item.projectId}/docs`
+    const linkPath = `POST /api/v1/work-items/${item.id}/doc-links`
+    const handbook = {
+      id: '0190a000-0000-7000-8000-0000000000d1',
+      path: 'README.md',
+      title: 'Handbook',
+      htmlUrl: 'https://github.com/acme/handbook/blob/dev/docs/README.md',
+      state: 'ok',
+      createdAt: '2026-10-26T11:00:00Z',
+    }
+    const gone = { id: '0190a000-0000-7000-8000-0000000000d2', path: 'guide/old.md', title: null, htmlUrl: null, state: 'missing', createdAt: '2026-10-26T11:00:00Z' }
+    const docsTree = {
+      projectId: item.projectId,
+      repository: 'acme/handbook',
+      branch: 'dev',
+      docsPath: 'docs/',
+      htmlUrl: 'https://github.com/acme/handbook/tree/dev/docs',
+      lastCommit: null,
+      checkedAt: null,
+      stale: false,
+      folderMissing: false,
+      truncated: false,
+      files: [
+        { path: 'README.md', title: 'Handbook', size: 10, tooLarge: false },
+        { path: 'guide/deploy.md', title: 'Deploying', size: 10, tooLarge: false },
+        { path: 'guide/setup.md', title: 'Setting up', size: 10, tooLarge: false },
+      ],
+    }
+
+    it('lists linked docs as links to the docs page, and a doc gone from GitHub as missing', async () => {
+      const unchecked = { ...handbook, id: '0190a000-0000-7000-8000-0000000000d3', path: 'guide/far.md', title: null, state: 'unknown' }
+      renderItem({ [docLinksPath]: () => jsonResponse({ docs: 'ok', items: [handbook, gone, unchecked] }) })
+
+      const list = await screen.findByRole('list', { name: 'Docs' })
+      const rows = within(list).getAllByRole('listitem')
+      expect(within(rows[0] as HTMLElement).getByRole('link', { name: /Handbook/ })).toHaveAttribute('href', '/TRK/docs/README.md')
+      expect(within(rows[1] as HTMLElement).queryByRole('link')).not.toBeInTheDocument()
+      expect(rows[1]).toHaveTextContent('guide/old.md')
+      expect(rows[1]).toHaveTextContent('Missing on GitHub')
+      expect(within(list).getByRole('button', { name: 'Remove the link to guide/old.md' })).toBeInTheDocument()
+      // A doc that could not be checked is not called broken, and says why in plain text.
+      expect(rows[2]).toHaveTextContent('Can’t check now')
+      expect(rows[2]).toHaveTextContent('too many docs to check')
+      expect(rows[2]).not.toHaveTextContent('Missing on GitHub')
+    })
+
+    it('links a doc chosen with the keyboard, then announces it and offers only the rest', async () => {
+      let linked = false
+      const { fetchFn } = renderItem({
+        [docLinksPath]: () => jsonResponse({ docs: 'ok', items: linked ? [handbook, { ...handbook, id: 'x', path: 'guide/setup.md', title: 'Setting up' }] : [handbook] }),
+        [docsTreePath]: () => jsonResponse(docsTree),
+        [linkPath]: () => {
+          linked = true
+          return jsonResponse({ ...handbook, id: 'x', path: 'guide/setup.md', title: 'Setting up' }, 201)
+        },
+      })
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Link a doc' }))
+      const picker = screen.getByRole('combobox', { name: 'Doc to link' })
+      expect(picker).toHaveFocus()
+      // Linked docs are not offered again.
+      const options = () => within(screen.getByRole('listbox', { name: 'Doc to link' })).getAllByRole('option')
+      await waitFor(() => expect(options()).toHaveLength(2))
+      await userEvent.type(picker, 'set')
+      expect(options().map((o) => o.textContent)).toEqual(['Setting upguide/setup.md'])
+      await userEvent.keyboard('{ArrowDown}{Enter}')
+
+      await waitFor(() => expect(requestsTo(fetchFn, linkPath)).toHaveLength(1))
+      expect(await requestsTo(fetchFn, linkPath)[0]?.json()).toEqual({ path: 'guide/setup.md' })
+      await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === 'Linked Setting up.')).toBe(true))
+      expect(screen.queryByRole('combobox', { name: 'Doc to link' })).not.toBeInTheDocument()
+      expect(await screen.findByRole('link', { name: /Setting up/ })).toHaveAttribute('href', '/TRK/docs/guide/setup.md')
+      expect(screen.getByRole('button', { name: 'Link a doc' })).toHaveFocus()
+    })
+
+    it('removes a link and announces it', async () => {
+      let removed = false
+      const unlinkPath = `DELETE /api/v1/work-items/${item.id}/doc-links/${handbook.id}`
+      const { fetchFn } = renderItem({
+        [docLinksPath]: () => jsonResponse({ docs: 'ok', items: removed ? [] : [handbook] }),
+        [unlinkPath]: () => {
+          removed = true
+          return jsonResponse({ id: handbook.id, path: handbook.path, removedAt: '2026-10-26T12:00:00Z' })
+        },
+      })
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Remove the link to Handbook' }))
+
+      await waitFor(() => expect(requestsTo(fetchFn, unlinkPath)).toHaveLength(1))
+      expect(await screen.findByText('No docs linked.')).toBeInTheDocument()
+      await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === 'Removed the link to Handbook.')).toBe(true))
+    })
+
+    it('says so in the picker when the project has no docs repository', async () => {
+      renderItem({ [docsTreePath]: () => problemResponse(404, { title: 'No GitHub repository linked' }) })
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Link a doc' }))
+
+      expect(await screen.findByText('This project has no docs repository yet, so there are no docs to link.')).toBeInTheDocument()
+    })
+  })
+
   it('closes without a request when nothing changed', async () => {
     const { fetchFn } = renderItem()
     await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
@@ -795,6 +900,7 @@ describe('WorkItemPage roles (TREK-46)', () => {
     expect(screen.getByText('Assignee', { selector: 'dt' }).nextElementSibling).toHaveTextContent('Nobody')
     expect(screen.queryByRole('textbox', { name: 'Add a comment' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Post comment' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Link a doc' })).not.toBeInTheDocument()
   })
 
   it('lets a member edit the item and comment', async () => {

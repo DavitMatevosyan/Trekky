@@ -75,9 +75,10 @@ public sealed class McpServerTests(TrekkyApiFactory factory) : IDisposable
         var tools = await client.ListToolsAsync();
 
         Assert.Equal(
-            ["add_comment", "change_status", "create_work_item", "get_work_item", "list_members", "list_projects", "search_work_items", "update_work_item"],
+            ["add_comment", "change_status", "create_work_item", "find_docs", "get_work_item", "list_members", "list_projects", "read_doc", "search_work_items", "update_work_item"],
             tools.Select(t => t.Name).Order(StringComparer.Ordinal));
-        Assert.All(tools.Where(t => t.Name.StartsWith("list_", StringComparison.Ordinal) || t.Name.StartsWith("get_", StringComparison.Ordinal) || t.Name.StartsWith("search_", StringComparison.Ordinal)),
+        Assert.All(tools.Where(t => t.Name.StartsWith("list_", StringComparison.Ordinal) || t.Name.StartsWith("get_", StringComparison.Ordinal) || t.Name.StartsWith("search_", StringComparison.Ordinal)
+                                    || t.Name.StartsWith("find_", StringComparison.Ordinal) || t.Name.StartsWith("read_", StringComparison.Ordinal)),
             t => Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint));
         // Of the writes, only the edit that can overwrite or clear fields is marked destructive.
         Assert.Equal(["update_work_item"], tools
@@ -177,6 +178,51 @@ public sealed class McpServerTests(TrekkyApiFactory factory) : IDisposable
         var history = await WaitForAsync(client, "BIG-1", d => d.GetProperty("history").GetProperty("nextCursor").ValueKind == JsonValueKind.String);
         Assert.Equal(JsonValueKind.String, history.GetProperty("history").GetProperty("nextCursor").ValueKind);
         Assert.Equal(20, history.GetProperty("history").GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Docs_are_found_and_read_in_slices_with_the_work_items_linked_to_them()
+    {
+        using var owner = await AuthFlow.SignedUpUserAsync(factory);
+        var projectId = await LinkedDocsProjectAsync(owner, "DOCS", new Dictionary<string, string?>
+        {
+            ["docs/README.md"] = "# Handbook\n\nStart here.\n",
+            ["docs/guide/setup.md"] = "# Setting up\n\nRun Docker Compose to start Postgres.\n",
+            ["docs/guide/deploy.md"] = "# Deploying\n\nBehind Tailscale Funnel.\n",
+        });
+        var item = await SendAsync(owner, HttpMethod.Post, $"/api/v1/projects/{projectId}/work-items", JsonContent.Create(new { type = "task", title = "Setup guide" }));
+        var itemId = (await item.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var link = await SendAsync(owner, HttpMethod.Post, $"/api/v1/work-items/{itemId}/doc-links", JsonContent.Create(new { path = "guide/setup.md" }));
+        Assert.Equal(HttpStatusCode.Created, link.StatusCode);
+        await using var client = await ConnectAsync(await CreateBotAsync(owner, "Claude", "viewer"));
+
+        var first = await CallAsync(client, "find_docs", new() { ["projectKey"] = "docs", ["folder"] = "guide/", ["limit"] = 1 });
+        Assert.Equal(2, first.GetProperty("totalCount").GetInt32());
+        Assert.False(first.GetProperty("truncated").GetBoolean());
+        Assert.False(first.GetProperty("folderMissing").GetBoolean());
+        Assert.Equal(["guide/deploy.md"], first.GetProperty("items").EnumerateArray().Select(d => d.GetProperty("path").GetString()));
+        var second = await CallAsync(client, "find_docs", new() { ["projectKey"] = "DOCS", ["folder"] = "guide/", ["limit"] = 1, ["cursor"] = first.GetProperty("nextCursor").GetString() });
+        Assert.Equal(["Setting up"], second.GetProperty("items").EnumerateArray().Select(d => d.GetProperty("title").GetString()));
+        Assert.Equal(JsonValueKind.Null, second.GetProperty("nextCursor").ValueKind);
+
+        var hits = await CallAsync(client, "find_docs", new() { ["projectKey"] = "DOCS", ["query"] = "dock comp" });
+        Assert.Equal(["guide/setup.md"], hits.GetProperty("results").EnumerateArray().Select(h => h.GetProperty("path").GetString()));
+
+        var slice = await CallAsync(client, "read_doc", new() { ["projectKey"] = "DOCS", ["path"] = "guide/setup.md", ["offset"] = 2, ["maxChars"] = 10 });
+        var doc = slice.GetProperty("doc");
+        Assert.Equal(("Setting up", "Setting up", 12), (doc.GetProperty("title").GetString(), doc.GetProperty("content").GetString(), doc.GetProperty("nextOffset").GetInt32()));
+        Assert.Equal(["DOCS-1"], slice.GetProperty("linkedWorkItems").EnumerateArray().Select(i => i.GetProperty("key").GetString()));
+        Assert.False(slice.GetProperty("moreLinkedWorkItems").GetBoolean());
+        var unlinked = await CallAsync(client, "read_doc", new() { ["projectKey"] = "DOCS", ["path"] = "README.md", ["includeLinkedItems"] = false });
+        Assert.Equal(JsonValueKind.Null, unlinked.GetProperty("doc").GetProperty("nextOffset").ValueKind);
+        Assert.False(unlinked.TryGetProperty("linkedWorkItems", out _));
+
+        var detail = await CallAsync(client, "get_work_item", new() { ["key"] = "DOCS-1" });
+        var docs = detail.GetProperty("docs").GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal([("guide/setup.md", "ok")], docs.Select(d => (d.GetProperty("path").GetString(), d.GetProperty("state").GetString())));
+        Assert.False((await CallAsync(client, "get_work_item", new() { ["key"] = "DOCS-1", ["includeDocs"] = false })).TryGetProperty("docs", out _));
+
+        Assert.Contains("404", await CallForErrorAsync(client, "read_doc", new() { ["projectKey"] = "DOCS", ["path"] = "guide/nothing.md" }), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -385,6 +431,27 @@ public sealed class McpServerTests(TrekkyApiFactory factory) : IDisposable
             created.GetProperty("member").GetProperty("user").GetProperty("id").GetGuid(),
             created.GetProperty("credentials").GetProperty("clientId").GetString()!,
             created.GetProperty("credentials").GetProperty("clientSecret").GetString()!);
+    }
+
+    /// <summary>A project linked to a new fake GitHub repository holding <paramref name="files"/>.</summary>
+    private async Task<Guid> LinkedDocsProjectAsync(SignedUpUser owner, string key, IReadOnlyDictionary<string, string?> files)
+    {
+        var repository = $"acme/handbook-{factory.GitHub.NextId()}";
+        factory.GitHub.CommitFiles(repository, "dev", "Initial docs", files);
+        var installationId = factory.GitHub.AddInstallation(
+            $"acct-{factory.GitHub.NextId()}", "Organization", new FakeRepository(factory.GitHub.NextId(), repository, false, ["dev"], [], []));
+        var connect = await SendAsync(owner, HttpMethod.Post, "/api/v1/github/installations",
+            JsonContent.Create(new { code = factory.GitHub.CodeFor($"user-{installationId}", installationId), installationId }));
+        Assert.Equal(HttpStatusCode.Created, connect.StatusCode);
+        var connectionId = (await connect.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var created = await SendAsync(owner, HttpMethod.Post, "/api/v1/projects", JsonContent.Create(new { name = $"Project {key}", key }));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var projectId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var link = await SendAsync(owner, HttpMethod.Put, $"/api/v1/projects/{projectId}/github",
+            JsonContent.Create(new { installationId = connectionId, repository }));
+        Assert.Equal(HttpStatusCode.Created, link.StatusCode);
+        return projectId;
     }
 
     private static async Task CreateProjectAsync(SignedUpUser owner, string key)

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Trekky.SharedKernel\Trekky.SharedKernel.csproj" />
+    <ProjectReference Include="..\Trekky.Modules.Links.Application\Trekky.Modules.Links.Application.csproj" />
+    <ProjectReference Include="..\Trekky.Modules.Links.Persistence\Trekky.Modules.Links.Persistence.csproj" />
+    <!-- Other modules' public contracts only (ADR-0009): the linked work items and docs. -->
+    <ProjectReference Include="..\..\WorkItems\Trekky.Modules.WorkItems.Application\Trekky.Modules.WorkItems.Application.csproj" />
+    <ProjectReference Include="..\..\GitHub\Trekky.Modules.GitHub.Application\Trekky.Modules.GitHub.Application.csproj" />
+  </ItemGroup>
+
+</Project>

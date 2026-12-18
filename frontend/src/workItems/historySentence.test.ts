@@ -38,6 +38,16 @@ describe('historySentence', () => {
     expect(historySentence({ eventType: 'CommentDeleted', schemaVersion: 1, payload: { commentId: 'c1' } })).toBe('deleted a comment')
   })
 
+  it('names the doc a link was added to or removed from (TREK-78)', () => {
+    expect(historySentence({ eventType: 'WorkItemDocLinked', schemaVersion: 1, payload: { linkId: 'l1', path: 'guide/setup.md', title: 'Setup' } })).toBe(
+      'linked the doc guide/setup.md',
+    )
+    expect(historySentence({ eventType: 'WorkItemDocUnlinked', schemaVersion: 1, payload: { linkId: 'l1', path: 'guide/setup.md' } })).toBe(
+      'removed the link to the doc guide/setup.md',
+    )
+    expect(historySentence({ eventType: 'WorkItemDocLinked', schemaVersion: 1, payload: { linkId: 'l1' } })).toBe('made a change')
+  })
+
   it('says who an item was assigned to, unassigned from, or moved between', () => {
     const davit = { id: 'u1', displayName: 'Davit' }
     const ada = { id: 'u2', displayName: 'Ada' }

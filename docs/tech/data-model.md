@@ -19,6 +19,7 @@ Postgres 17, one schema per module (ADR-0001), `org_id` + RLS on every tenant ta
 | Work items | `work_items` | work_items, item_counters, work_item_revisions (proposed, ADR-0014), comments, outbox | TRK-11, TRK-18 |
 | Activity | `activity` | activity_events | TRK-10 |
 | GitHub | `github` | installations, project_repositories, outbox | TREK-74 |
+| Links | `links` | link (both ends as EntityRefs: type, id, key, url; ADR-0043), outbox | TREK-78 |
 
 ## Diagram
 

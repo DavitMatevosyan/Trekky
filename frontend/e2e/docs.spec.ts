@@ -122,3 +122,37 @@ test('an owner edits a doc with a live preview and submits it as a pull request'
   // Just opened; its checks show once the state is read back from GitHub, a minute on (the .NET tests cover that).
   await expect(pullRequests.getByText('Open', { exact: true })).toBeVisible()
 })
+
+test('an owner links a doc to a work item, finds the item on the doc and removes the link', async ({ page }) => {
+  await linkedDocsProject(page)
+  await page.goto('/DOC')
+  await page.getByRole('button', { name: 'New item' }).click()
+  await page.getByLabel('Type').selectOption('task')
+  await page.getByLabel('Title').fill('Write the setup guide')
+  await page.getByRole('button', { name: 'Create item' }).click()
+  await page.getByRole('cell', { name: 'Write the setup guide' }).click()
+  await expect(page).toHaveURL(/\/DOC\/items\/DOC-1$/)
+
+  // TREK-78: the picker offers the project's docs; choosing one links it.
+  const docs = page.getByRole('region', { name: 'Docs' })
+  await expect(docs.getByText('No docs linked.')).toBeVisible()
+  await docs.getByRole('button', { name: 'Link a doc' }).click()
+  await docs.getByRole('combobox', { name: 'Doc to link' }).fill('setting')
+  await docs.getByRole('option', { name: /Setting up/ }).click()
+  const linked = docs.getByRole('list', { name: 'Docs' })
+  await expect(linked.getByRole('link', { name: /Setting up/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'History' }).getByText('linked the doc guide/setup.md')).toBeVisible({ timeout: 10_000 })
+
+  // The doc lists the item, and leads back to it.
+  await linked.getByRole('link', { name: /Setting up/ }).click()
+  await expect(page).toHaveURL(/\/DOC\/docs\/guide\/setup\.md$/)
+  const items = page.getByRole('list', { name: 'Linked work items' })
+  await expect(items.getByRole('link')).toContainText('DOC-1')
+  await expect(items.getByRole('link')).toContainText('To Do')
+  await items.getByRole('link').click()
+  await expect(page).toHaveURL(/\/DOC\/items\/DOC-1$/)
+
+  await page.getByRole('button', { name: 'Remove the link to Setting up' }).click()
+  await expect(docs.getByText('No docs linked.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'History' }).getByText('removed the link to the doc guide/setup.md')).toBeVisible({ timeout: 10_000 })
+})

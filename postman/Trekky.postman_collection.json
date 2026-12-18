@@ -128,6 +128,10 @@
     {
       "key": "botAccessToken",
       "value": ""
+    },
+    {
+      "key": "docLinkId",
+      "value": ""
     }
   ],
   "auth": {
@@ -1840,6 +1844,101 @@
             "method": "GET",
             "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/pull-requests?path={{docPath}}",
             "description": "The pull requests submitted for a doc, newest first, with their state (read again from GitHub after a minute). checksReadable is false while the app lacks the Checks permission."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Doc links",
+      "description": "Links between work items and docs of their project (TREK-78, ADR-0043). Needs a project linked to a GitHub repository (GitHub folder) and a work item in it.",
+      "item": [
+        {
+          "name": "Link doc to work item",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"linked\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"docLinkId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"path\": \"{{docPath}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/work-items/{{workItemId}}/doc-links",
+            "description": "Links a Markdown file of the item's project docs folder (EditWork). 400 for a path that is not a doc path, 404 when the doc is not on the branch, 409 when linked already or the project has no docs repository, 422 past 50 doc links, 503 when GitHub cannot be reached and nothing is cached. Records WorkItemDocLinked on the item."
+          }
+        },
+        {
+          "name": "List work item doc links",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"ok\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"says whether each doc still exists\", () => pm.response.json().items.forEach(l => pm.expect([\"ok\", \"missing\", \"unknown\"]).to.include(l.state)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/work-items/{{workItemId}}/doc-links",
+            "description": "The item's linked docs by path (at most 50). state: ok, missing (deleted or renamed on GitHub: a broken link) or unknown (not known from the cached docs: the cache is cut short at 1,000 files, or docs says not_linked or unavailable). Read from the docs cache; it never waits on GitHub."
+          }
+        },
+        {
+          "name": "List doc work items",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"ok\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/doc-links?path={{docPath}}&limit=50",
+            "description": "The work items linked to one doc, oldest link first, with type, status and title as they are now. limit 1-100 (default 50); pass nextCursor as cursor for the next page."
+          }
+        },
+        {
+          "name": "Unlink doc from work item",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"unlinked\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"says when\", () => pm.expect(pm.response.json().removedAt).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/work-items/{{workItemId}}/doc-links/{{docLinkId}}",
+            "description": "Removes the link (EditWork); 404 when the item has no such link. Records WorkItemDocUnlinked on the item; answers { id, path, removedAt }, removedAt being the event's time."
           }
         }
       ]

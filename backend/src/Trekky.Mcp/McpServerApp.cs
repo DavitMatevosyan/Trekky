@@ -48,7 +48,8 @@ internal static class McpServerApp
             .WithHttpTransport(o => o.Stateless = true)
             .WithTools<OrganizationTools>()
             .WithTools<WorkItemReadTools>()
-            .WithTools<WorkItemWriteTools>();
+            .WithTools<WorkItemWriteTools>()
+            .WithTools<DocReadTools>();
 
         var app = builder.Build();
 

@@ -23,7 +23,7 @@ internal sealed partial class DocsService(
     TimeProvider time,
     IGitHubApp app,
     IGitHubClient github,
-    ILogger<DocsService> logger) : IDocsService
+    ILogger<DocsService> logger) : IDocsService, IDocDirectory
 {
     /// <summary>Images larger than this are not served.</summary>
     public const int MaxImageBytes = 5 * 1024 * 1024;
@@ -38,6 +38,9 @@ internal sealed partial class DocsService(
 
     /// <summary>Words of a query used; the rest are ignored.</summary>
     public const int MaxSearchTerms = 10;
+
+    /// <summary>Docs a current lookup checks on GitHub one by one when the cache does not list them all.</summary>
+    public const int MaxSingleChecks = 5;
 
     private const int BlobFetchConcurrency = 4;
 
@@ -311,6 +314,95 @@ internal sealed partial class DocsService(
         }
 
         return parts;
+    }
+
+    public async Task<DocLookup> LookUpAsync(
+        Guid projectId, IReadOnlyCollection<string> paths, DocLookupMode mode, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        var (linked, outcome) = await FindLinkAsync(projectId, cancellationToken);
+        if (linked is null)
+        {
+            return DocLookup.Failed(outcome == DocsOutcome.Unavailable ? DocLookupOutcome.Unavailable : DocLookupOutcome.NotLinked);
+        }
+
+        var cache = mode == DocLookupMode.Cached && await CachedTreeAsync(linked, cancellationToken) is { } cached
+            ? new CacheState(cached, Stale: false, DocsOutcome.Ok)
+            : await EnsureFreshAsync(linked, force: false, cancellationToken);
+        if (cache.Tree is null)
+        {
+            return DocLookup.Failed(cache.Outcome == DocsOutcome.Unavailable ? DocLookupOutcome.Unavailable : DocLookupOutcome.NotLinked);
+        }
+
+        var wanted = paths.Where(DocPaths.IsDocPath).Distinct(StringComparer.Ordinal).ToList();
+        var treeId = cache.Tree.Id;
+        var found = await db.DocFiles.AsNoTracking()
+            .Where(f => f.TreeId == treeId && wanted.Contains(f.Path))
+            .Select(f => new { f.Path, f.Title })
+            .ToDictionaryAsync(f => f.Path, f => f.Title, StringComparer.Ordinal, cancellationToken);
+
+        // A cache cut short (DocFile.MaxFiles) does not list every doc: one missing from it may still be on the branch.
+        var complete = !cache.Tree.Truncated;
+        var unlisted = wanted.Where(path => !found.ContainsKey(path)).ToList();
+        if (!complete && mode == DocLookupMode.Current && unlisted.Count <= MaxSingleChecks)
+        {
+            try
+            {
+                complete = await CheckOnGitHubAsync(linked, unlisted, found, cancellationToken);
+            }
+            catch (GitHubInstallationGoneException)
+            {
+                // As everywhere else: without the app on the repository, the project has no docs to link.
+                return DocLookup.Failed(DocLookupOutcome.NotLinked);
+            }
+        }
+
+        var link = linked.Link;
+        return new DocLookup(
+            DocLookupOutcome.Ok,
+            found.ToDictionary(
+                f => f.Key,
+                f => new DocRef(f.Key, f.Value, GitHubUrls.File(link.RepositoryFullName, link.Branch, DocPath.InRepository(link.DocsPath, f.Key))),
+                StringComparer.Ordinal),
+            complete);
+    }
+
+    /// <summary>The cached tree of the link's current settings, however old; <c>null</c> when it was never read.</summary>
+    private Task<DocTree?> CachedTreeAsync(LinkedRepository linked, CancellationToken cancellationToken)
+    {
+        var source = DocTree.SourceOf(linked.Link);
+        return db.DocTrees.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.LinkId == linked.Link.Id && t.Source == source && (t.CommitSha != null || t.FolderMissing), cancellationToken);
+    }
+
+    /// <summary>
+    /// Asks GitHub, one request each, whether <paramref name="paths"/> are files on the branch, adding those that are to
+    /// <paramref name="found"/> (titled by file name: their text is not read). <c>false</c> when GitHub could not answer;
+    /// throws <see cref="GitHubInstallationGoneException"/> when the app was removed from the repository.
+    /// </summary>
+    private async Task<bool> CheckOnGitHubAsync(
+        LinkedRepository linked, IReadOnlyList<string> paths, Dictionary<string, string> found, CancellationToken cancellationToken)
+    {
+        var link = linked.Link;
+        try
+        {
+            foreach (var path in paths)
+            {
+                var sha = await github.GetFileShaAsync(
+                    linked.Installation.InstallationId, link.RepositoryFullName, link.Branch, DocPath.InRepository(link.DocsPath, path), cancellationToken);
+                if (sha is not null)
+                {
+                    found[path] = DocPath.TitleOf(path, content: null);
+                }
+            }
+
+            return true;
+        }
+        catch (GitHubUnavailableException exception)
+        {
+            logger.LogWarning(exception, "Checking docs of project {ProjectId} on GitHub failed.", link.ProjectId);
+            return false;
+        }
     }
 
     /// <summary>The file's text: UTF-8 without a byte order mark, and without NUL characters (Postgres text cannot hold them).</summary>

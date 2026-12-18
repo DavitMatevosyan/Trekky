@@ -53,12 +53,13 @@ internal sealed class WorkItemReadTools(TrekkyApiClient api)
     }
 
     [McpServerTool(Name = "get_work_item", Title = "Get a work item", ReadOnly = true, OpenWorld = false)]
-    [Description("Gets one work item by its key (e.g. TREK-42): its fields, description, parent, children, the statuses it may move to next (allowedTransitions) and its comments (oldest first, 20 a page). Its history of changes (newest first, 20 a page) comes only when asked for.")]
+    [Description("Gets one work item by its key (e.g. TREK-42): its fields, description, parent, children, the statuses it may move to next (allowedTransitions), its comments (oldest first, 20 a page) and its linked docs (path, title, and state: ok; missing when the doc is gone from GitHub, a broken link; or unknown when it could not be checked, with docs saying not_linked or unavailable when the whole project could not; read one with read_doc). Its history of changes (newest first, 20 a page) comes only when asked for.")]
     public async Task<string> GetWorkItemAsync(
         [Description("The item's key, e.g. TREK-42.")] string key,
         [Description("Include the description (default true); false leaves the long text out.")] bool includeDescription = true,
         [Description("Include the comments (default true).")] bool includeComments = true,
         [Description("comments.nextCursor from the previous call, to read the next page of comments.")] string? commentsCursor = null,
+        [Description("Include the linked docs (default true).")] bool includeDocs = true,
         [Description("Include the history of changes (default false).")] bool includeHistory = false,
         [Description("history.nextCursor from the previous call, to read the next page of history.")] string? historyCursor = null,
         CancellationToken cancellationToken = default)
@@ -75,6 +76,11 @@ internal sealed class WorkItemReadTools(TrekkyApiClient api)
         {
             var page = new Query().Add("limit", DetailPageSize).Add("cursor", commentsCursor);
             result["comments"] = (await api.GetAsync($"api/v1/work-items/{id}/comments{page}", cancellationToken)).RequiredBody.DeepClone();
+        }
+
+        if (includeDocs)
+        {
+            result["docs"] = (await api.GetAsync($"api/v1/work-items/{id}/doc-links", cancellationToken)).RequiredBody.DeepClone();
         }
 
         if (includeHistory)

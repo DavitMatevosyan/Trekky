@@ -1,6 +1,7 @@
 using Trekky.Modules.Activity.Api;
 using Trekky.Modules.GitHub.Api;
 using Trekky.Modules.Identity.Api;
+using Trekky.Modules.Links.Api;
 using Trekky.Modules.Projects.Api;
 using Trekky.Modules.WorkItems.Api;
 using Trekky.Persistence.Registration;
@@ -29,7 +30,7 @@ builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
 // Modules are added here as they are built.
 builder.Services.AddModules(
     builder.Configuration, new IdentityModule(), new ProjectsModule(), new WorkItemsModule(), new ActivityModule(),
-    new GitHubModule());
+    new GitHubModule(), new LinksModule());
 
 var app = builder.Build();
 

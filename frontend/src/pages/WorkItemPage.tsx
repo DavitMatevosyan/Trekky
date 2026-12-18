@@ -6,6 +6,7 @@ import { MarkdownText } from '../components/MarkdownText.tsx'
 import { RelativeTime } from '../components/RelativeTime.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { messages } from '../i18n/messages.ts'
+import { WorkItemDocs } from '../links/WorkItemDocs.tsx'
 import { cn } from '../lib/cn.ts'
 import { newestCommentAt, useComments } from '../workItems/useComments.ts'
 import { useUpdateWorkItem, useWorkItem, type UpdateWorkItemInput, type VersionedWorkItem } from '../workItems/useWorkItems.ts'
@@ -59,7 +60,7 @@ function WorkItemView({ projectKey, current }: { projectKey: string; current: Ve
   const update = useUpdateWorkItem(current)
   const [editing, setEditing] = useState(false)
   const [announcement, setAnnouncement] = useState('')
-  // A comment change is not an edit of the item, but its event joins the history: the history waits for it like for an edit.
+  // A comment or doc link change is not an edit of the item, but its event joins the history: the history waits for it like for an edit.
   const [lastCommentAt, setLastCommentAt] = useState<string | null>(null)
   // A comment does not change the item's updatedAt, so the history also waits for the newest comment it knows of: the
   // ones posted on this page (lastCommentAt) and, after a reload, the loaded comments (the same cached query as the
@@ -78,6 +79,15 @@ function WorkItemView({ projectKey, current }: { projectKey: string; current: Ve
     setEditing(false)
     update.reset()
     requestAnimationFrame(() => editButton.current?.focus())
+  }
+
+  /** A comment or doc link change: announced, and the history waits for its event (it does not change updatedAt). */
+  function onSideChange(message: string, at: string) {
+    // Only forward: an older time would stop the history waiting for a newer change it has not shown yet.
+    setLastCommentAt((previous) => later(at, previous))
+    // Cleared first, so the same message twice in a row is announced again.
+    setAnnouncement('')
+    window.setTimeout(() => setAnnouncement(message), 50)
   }
 
   function save(values: WorkItemFormValues) {
@@ -185,6 +195,14 @@ function WorkItemView({ projectKey, current }: { projectKey: string; current: Ve
               </ul>
             )}
           </section>
+
+          <WorkItemDocs
+            key={`docs-${item.id}`}
+            workItemId={item.id}
+            projectId={item.projectId}
+            projectKey={projectKey}
+            onChanged={onSideChange}
+          />
         </div>
 
         <section aria-labelledby="details-heading" className="grid content-start gap-3 rounded-xl border border-border bg-surface p-4 text-sm">
@@ -254,13 +272,7 @@ function WorkItemView({ projectKey, current }: { projectKey: string; current: Ve
       <WorkItemComments
         key={`comments-${item.id}`}
         workItemId={item.id}
-        onChanged={(message, at) => {
-          // Only forward: an older time would stop the history waiting for a newer change it has not shown yet.
-          setLastCommentAt((previous) => later(at, previous))
-          // Cleared first, so the same message twice in a row is announced again.
-          setAnnouncement('')
-          window.setTimeout(() => setAnnouncement(message), 50)
-        }}
+        onChanged={onSideChange}
       />
       <WorkItemHistory
         key={item.id}
