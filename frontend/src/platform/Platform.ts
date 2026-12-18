@@ -1,3 +1,5 @@
+import type { AssistantRunner } from './assistant.ts'
+
 /**
  * What the app needs from where it runs (TRK-23). The web app has one implementation (`createWebPlatform`); the
  * desktop app (Tauri, TRK-25/26) brings its own, so sign-in, token storage, the API address and links work there too
@@ -15,6 +17,8 @@ export interface Platform {
   links: ExternalLinks
   /** The desktop app's server and a way to pick another (ADR-0018); absent in the browser, which has one server. */
   server?: ServerSwitch
+  /** Trekky Assistant's runner (TREK-63, ADR-0031): the desktop app only; the browser has none. */
+  assistant?: AssistantRunner
 }
 
 /** The server the desktop app talks to, as chosen by the user. */

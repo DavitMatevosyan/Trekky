@@ -1,3 +1,5 @@
+import { AssistantStartError, type AgentEvent, type AgentStatus, type AssistantRunner } from '../assistant.ts'
+
 /**
  * The bridge to the Windows desktop shell (Tauri, ADR-0018). The shell keeps the server address and the refresh token,
  * opens the system browser and passes the sign-in callback on (ADR-0019); the web app does the rest. Only loaded
@@ -21,6 +23,8 @@ export interface DesktopShell {
   checkForUpdate(): Promise<AvailableUpdate | null>
   /** Installs the newer version; the app restarts into it. */
   installUpdate(): Promise<void>
+  /** Trekky Assistant's runner: the user's own Claude Code on this computer (TREK-63, ADR-0031). */
+  assistant: AssistantRunner
 }
 
 /** A newer version of the desktop app, as the release feed describes it (ADR-0024). */
@@ -66,6 +70,44 @@ export async function checkServer(serverUrl: string, fetchFn: typeof fetch = fet
   }
 }
 
+type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>
+
+/**
+ * The runner's Tauri commands (`desktop/src-tauri/src/assistant/mod.rs`). A turn's events come over a Tauri channel;
+ * the page never names a program or a flag (ADR-0031).
+ */
+export function tauriAssistant(
+  invoke: Invoke,
+  createChannel: (onEvent: (event: AgentEvent) => void) => Promise<unknown> = tauriChannel,
+): AssistantRunner {
+  return {
+    status: () => invoke<AgentStatus>('assistant_status'),
+    openSignIn: async () => {
+      try {
+        await invoke<unknown>('assistant_open_sign_in')
+      } catch (error) {
+        throw new AssistantStartError(typeof error === 'string' ? error : 'unknown')
+      }
+    },
+    startTurn: async (prompt, sessionId, onEvent) => {
+      const onEventChannel = await createChannel(onEvent)
+      try {
+        return await invoke<number>('assistant_start_turn', { prompt, sessionId, onEvent: onEventChannel })
+      } catch (error) {
+        throw new AssistantStartError(typeof error === 'string' ? error : 'unknown')
+      }
+    },
+    stopTurn: async (turnId) => {
+      await invoke<unknown>('assistant_stop_turn', { turnId })
+    },
+  }
+}
+
+async function tauriChannel(onEvent: (event: AgentEvent) => void): Promise<unknown> {
+  const { Channel } = await import('@tauri-apps/api/core')
+  return new Channel<AgentEvent>(onEvent)
+}
+
 /** The real shell: Tauri commands and events from `desktop/src-tauri/src/lib.rs`. The API package loads on first use. */
 export function createTauriShell(): DesktopShell {
   const invoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
@@ -93,6 +135,7 @@ export function createTauriShell(): DesktopShell {
     installUpdate: async () => {
       await invoke<unknown>('install_update')
     },
+    assistant: tauriAssistant(invoke),
     onAuthCallback: (listener) => {
       let unlisten: (() => void) | null = null
       let stopped = false

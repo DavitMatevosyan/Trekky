@@ -1,8 +1,9 @@
 //! Trekky for Windows (ADR-0018): a Tauri 2 window around the built web app. The web app shows every screen; this
 //! side keeps the server address and the refresh token, opens the system browser for sign-in and outside links,
 //! hands the `trekky://` sign-in callback to the window (ADR-0019), keeps the window on the app and lets only one
-//! instance run.
+//! instance run. It also runs Trekky Assistant's agent: the user's own Claude Code, started headless (ADR-0031).
 
+mod assistant;
 mod links;
 mod navigation;
 mod server;
@@ -128,9 +129,23 @@ pub fn run() {
             load_refresh_token,
             save_refresh_token,
             check_for_update,
-            install_update
+            install_update,
+            assistant::assistant_status,
+            assistant::assistant_open_sign_in,
+            assistant::assistant_start_turn,
+            assistant::assistant_stop_turn
         ])
+        // A page that (re)loads has no listener for turns the old page started: stop them (TREK-63).
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                if let Some(assistant) = webview.try_state::<assistant::Assistant>() {
+                    assistant.stop_all();
+                }
+            }
+        })
         .setup(|app| {
+            app.manage(assistant::assistant(app.handle()));
+
             // The main window is created here ("create": false in tauri.conf.json) so it can refuse new windows:
             // window.open and target=_blank would otherwise open pages outside the navigation guard.
             let config = app

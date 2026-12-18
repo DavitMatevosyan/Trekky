@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router'
 import { RequireAuth } from './auth/RequireAuth.tsx'
 import { CALLBACK_PATH } from './platform/webPlatform.ts'
 import { AppShell } from './components/AppShell.tsx'
+import { AssistantPage } from './pages/AssistantPage.tsx'
 import { AuthCallbackPage } from './pages/AuthCallbackPage.tsx'
 import { BoardPage } from './pages/BoardPage.tsx'
 import { GitHubCallbackPage } from './pages/GitHubCallbackPage.tsx'
@@ -34,6 +35,9 @@ export const routes: RouteObject[] = [
           // Organization settings (TREK-74). Case-sensitive, so /SETTINGS stays a project key's URL.
           { path: 'settings', element: <SettingsPage />, caseSensitive: true },
           { path: 'settings/github/callback', element: <GitHubCallbackPage />, caseSensitive: true },
+          // Trekky Assistant (TREK-63): desktop app only, no nav link yet (TREK-65, TREK-66). Case-sensitive, so
+          // /ASSISTANT stays a project key's URL.
+          { path: 'assistant', element: <AssistantPage />, caseSensitive: true },
         ],
       },
     ],
