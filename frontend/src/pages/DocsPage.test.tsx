@@ -103,6 +103,7 @@ function renderDocs(path = '/TRK/docs', handlers: Parameters<typeof fakeApi>[0] 
       return content === undefined ? problemResponse(404, { title: 'Doc not found' }) : jsonResponse(doc(file, content))
     },
     [`GET ${docsPath}/image`]: () => new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'Content-Type': 'image/png' } }),
+    [`GET /api/v1/projects/${project.id}/doc-links`]: () => jsonResponse({ items: [], nextCursor: null }),
     ...handlers,
   })
   const view = renderApp({ path, tokens: validTokens, fetchFn })
@@ -284,6 +285,47 @@ describe('DocsPage', () => {
     renderDocs('/TRK/docs', { [`GET ${docsPath}`]: () => problemResponse(status, { title: 'Problem' }) })
 
     expect(await screen.findByRole('alert')).toHaveTextContent(message)
+  })
+
+  it('lists the work items linked to the open doc, each a link to the item (TREK-78)', async () => {
+    const { fetchFn } = renderDocs('/TRK/docs/guide/setup.md', {
+      [`GET /api/v1/projects/${project.id}/doc-links`]: () =>
+        jsonResponse({
+          items: [{ linkId: 'l1', id: '0190a000-0000-7000-8000-000000000014', key: 'TRK-14', type: 'story', status: 'in_review', title: 'Write the setup guide' }],
+          nextCursor: null,
+        }),
+    })
+
+    const linked = await screen.findByRole('list', { name: 'Linked work items' })
+    const row = within(linked).getByRole('link')
+    expect(row).toHaveAttribute('href', '/TRK/items/TRK-14')
+    expect(row).toHaveTextContent('TRK-14')
+    expect(row).toHaveTextContent('Write the setup guide')
+    expect(row).toHaveTextContent('In Review')
+    const request = requestsTo(fetchFn, `GET /api/v1/projects/${project.id}/doc-links`)[0]
+    expect(new URL(request?.url ?? '').searchParams.get('path')).toBe('guide/setup.md')
+  })
+
+  it('shows more linked work items on request', async () => {
+    const linkedItem = (n: number) => ({ linkId: `l${n}`, id: `0190a000-0000-7000-8000-00000000002${n}`, key: `TRK-${n}`, type: 'task', status: 'todo', title: `Item ${n}` })
+    renderDocs('/TRK/docs/guide/setup.md', {
+      [`GET /api/v1/projects/${project.id}/doc-links`]: (request) =>
+        new URL(request.url).searchParams.get('cursor') === 'next'
+          ? jsonResponse({ items: [linkedItem(2)], nextCursor: null })
+          : jsonResponse({ items: [linkedItem(1)], nextCursor: 'next' }),
+    })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Show more work items' }))
+
+    const linked = screen.getByRole('list', { name: 'Linked work items' })
+    await waitFor(() => expect(within(linked).getAllByRole('link').map((l) => l.textContent?.slice(0, 5))).toEqual(['TRK-1', 'TRK-2']))
+    expect(screen.queryByRole('button', { name: 'Show more work items' })).not.toBeInTheDocument()
+  })
+
+  it('says when no work item links the doc', async () => {
+    renderDocs()
+
+    expect(await screen.findByText('No work items link this doc yet.')).toBeInTheDocument()
   })
 
   it('says when the docs folder is gone from the branch', async () => {

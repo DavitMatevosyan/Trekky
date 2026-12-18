@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="FluentValidation" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Trekky.Modules.Links.Domain\Trekky.Modules.Links.Domain.csproj" />
+    <ProjectReference Include="..\..\..\Trekky.SharedKernel\Trekky.SharedKernel.csproj" />
+    <!-- The doc path rule (DocPaths) from the GitHub module's public contracts (ADR-0009). -->
+    <ProjectReference Include="..\..\GitHub\Trekky.Modules.GitHub.Application\Trekky.Modules.GitHub.Application.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -57,11 +57,13 @@ variable instead.
 | `list_projects` | Projects with their keys and item counts |
 | `list_members` | People and bots, with id, name, email and role |
 | `search_work_items` | A project's items with the list's filters: text, status, type, assignee, parent, open only |
-| `get_work_item` | One item by key, with parent, children, allowed next statuses and comments (20 a page); history only when asked for, and the description can be left out (ADR-0042) |
+| `get_work_item` | One item by key, with parent, children, allowed next statuses, comments (20 a page) and linked docs (ok, missing or unknown; or none checked: not_linked, unavailable); history only when asked for, and the description can be left out (ADR-0042) |
 | `create_work_item` | A new item in To Do, optionally under a parent |
 | `update_work_item` | Title, description, type, parent or assignee (`none` clears a parent or assignee) |
 | `change_status` | A workflow move; a move the workflow doesn't allow fails with the allowed statuses |
 | `add_comment` | A Markdown comment |
+| `find_docs` | A project's docs from its GitHub docs folder: full-text search with snippets, or the list of files (50 a page) |
+| `read_doc` | One doc's Markdown in slices of 20,000 characters, its last commit and the first 20 work items linked to it |
 
 API problems come back as tool errors in plain words ("Trekky answered 403: not allowed. …").
 

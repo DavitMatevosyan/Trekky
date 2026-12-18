@@ -95,6 +95,8 @@ Indexes: `(org_id, entity_id, event_id desc)` for item history, `(org_id, projec
 | `DocDraftSaved` | GitHub (TREK-76) | A user creates or saves a draft of a doc (entity = the project); saving it unchanged records nothing | `{ "draftId": "…", "path": "guide/setup.md", "baseBlobSha": "…" \| null }` — never the draft's text |
 | `DocDraftDiscarded` | GitHub (TREK-76) | A user discards a draft, or an Admin links the project to another repository or docs folder (then the actor is the Admin) | as `DocDraftSaved`, plus `"reason": "linkChanged"` in the second case |
 | `DocEditSubmitted` | GitHub (TREK-76) | A draft is submitted as a pull request (the draft is then gone) | as `DocDraftSaved`, plus `"branch"`, `"pullRequest": 42`, `"pullRequestUrl"` and `"summary"` |
+| `WorkItemDocLinked` | Links (TREK-78) | A doc of the item's project is linked to a work item (entity = the work item) | `{ "linkId": "…", "path": "guide/setup.md", "title": "Setup", "url": "https://github.com/…" }` — title and URL as they were then |
+| `WorkItemDocUnlinked` | Links (TREK-78) | A doc link is removed from a work item (entity = the work item) | `{ "linkId": "…", "path": "guide/setup.md" }` |
 
 | `InviteSent` | Identity (TREK-47) | An invite is created or resent (entity = the invite, no key, no project) | `{ "email": "grace@example.com", "role": "viewer" }`, plus `"resent": true \| false` and `"expiresAt"` — never the link's token or its hash |
 | `InviteRevoked` | Identity (TREK-47) | An open invite is withdrawn | `{ "email": "…", "role": "…" }` |

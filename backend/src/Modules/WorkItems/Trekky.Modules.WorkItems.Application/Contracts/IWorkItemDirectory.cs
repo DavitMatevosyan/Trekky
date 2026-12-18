@@ -7,4 +7,7 @@ namespace Trekky.Modules.WorkItems.Application.Contracts;
 public interface IWorkItemDirectory
 {
     Task<bool> ExistsAsync(Guid workItemId, CancellationToken cancellationToken);
+
+    /// <summary>The items among <paramref name="workItemIds"/> that exist, by id; the rest are left out.</summary>
+    Task<IReadOnlyDictionary<Guid, WorkItemRef>> FindAsync(IReadOnlyCollection<Guid> workItemIds, CancellationToken cancellationToken);
 }

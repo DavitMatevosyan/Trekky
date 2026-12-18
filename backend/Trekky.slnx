@@ -29,6 +29,13 @@
     <Project Path="src/Modules/Identity/Trekky.Modules.Identity.Infrastructure/Trekky.Modules.Identity.Infrastructure.csproj" />
     <Project Path="src/Modules/Identity/Trekky.Modules.Identity.Persistence/Trekky.Modules.Identity.Persistence.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Links/">
+    <Project Path="src/Modules/Links/Trekky.Modules.Links.Api/Trekky.Modules.Links.Api.csproj" />
+    <Project Path="src/Modules/Links/Trekky.Modules.Links.Application/Trekky.Modules.Links.Application.csproj" />
+    <Project Path="src/Modules/Links/Trekky.Modules.Links.Domain/Trekky.Modules.Links.Domain.csproj" />
+    <Project Path="src/Modules/Links/Trekky.Modules.Links.Infrastructure/Trekky.Modules.Links.Infrastructure.csproj" />
+    <Project Path="src/Modules/Links/Trekky.Modules.Links.Persistence/Trekky.Modules.Links.Persistence.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Projects/">
     <Project Path="src/Modules/Projects/Trekky.Modules.Projects.Api/Trekky.Modules.Projects.Api.csproj" />
     <Project Path="src/Modules/Projects/Trekky.Modules.Projects.Application/Trekky.Modules.Projects.Application.csproj" />
@@ -48,6 +55,7 @@
     <Project Path="tests/Trekky.Modules.Activity.Tests/Trekky.Modules.Activity.Tests.csproj" />
     <Project Path="tests/Trekky.Modules.GitHub.Tests/Trekky.Modules.GitHub.Tests.csproj" />
     <Project Path="tests/Trekky.Modules.Identity.Tests/Trekky.Modules.Identity.Tests.csproj" />
+    <Project Path="tests/Trekky.Modules.Links.Tests/Trekky.Modules.Links.Tests.csproj" />
     <Project Path="tests/Trekky.Modules.Projects.Tests/Trekky.Modules.Projects.Tests.csproj" />
     <Project Path="tests/Trekky.Modules.WorkItems.Tests/Trekky.Modules.WorkItems.Tests.csproj" />
     <Project Path="tests/Trekky.Persistence.Tests/Trekky.Persistence.Tests.csproj" />

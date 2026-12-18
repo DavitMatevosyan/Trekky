@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Trekky.Modules.GitHub.Application.Connections;
+using Trekky.Modules.GitHub.Application.Contracts;
 using Trekky.Modules.GitHub.Application.Docs;
 using Trekky.Modules.GitHub.Application.Edits;
 using Trekky.Modules.GitHub.Application.GitHub;
@@ -45,7 +46,9 @@ internal static class GitHubServiceCollectionExtensions
 
         services.AddScoped<IGitHubConnectionService, GitHubConnectionService>();
         services.AddScoped<IProjectRepositoryService, ProjectRepositoryService>();
-        services.AddScoped<IDocsService, DocsService>();
+        services.AddScoped<DocsService>();
+        services.AddScoped<IDocsService>(provider => provider.GetRequiredService<DocsService>());
+        services.AddScoped<IDocDirectory>(provider => provider.GetRequiredService<DocsService>());
         services.AddScoped<IDocEditService, DocEditService>();
         services.AddSingleton<TrekkyLinks>();
         return services;

@@ -92,6 +92,14 @@ export function historySentence(event: Pick<HistoryEvent, 'eventType' | 'schemaV
     }
     case 'CommentDeleted':
       return text.commentDeleted
+    case 'WorkItemDocLinked': {
+      const path = asText(payload.path)
+      return path === null ? text.unknownChange : text.docLinked(path)
+    }
+    case 'WorkItemDocUnlinked': {
+      const path = asText(payload.path)
+      return path === null ? text.unknownChange : text.docUnlinked(path)
+    }
     default:
       return text.unknownChange
   }

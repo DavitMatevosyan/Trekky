@@ -15,6 +15,7 @@ import { MyDrafts } from '../docs/MyDrafts.tsx'
 import { NewDocForm } from '../docs/NewDocForm.tsx'
 import { useDoc, useDocsTree, useRefreshDocs, type DocCommit } from '../docs/useDocs.ts'
 import { messages } from '../i18n/messages.ts'
+import { DocWorkItems } from '../links/DocWorkItems.tsx'
 import { ProjectHeader } from '../projects/ProjectHeader.tsx'
 import { ProjectLoader } from '../projects/ProjectLoader.tsx'
 import type { Project } from '../projects/useProjects.ts'
@@ -125,6 +126,7 @@ function DocView({ project, path, location }: { project: Project; path: string; 
         </div>
       </div>
       <DocPullRequests projectId={project.id} path={data.path} />
+      <DocWorkItems projectId={project.id} projectKey={project.key} path={data.path} />
       {data.stale && (
         <p role="status" className="rounded-md border border-border bg-muted px-3 py-2 text-sm">
           {messages.docs.stale}
