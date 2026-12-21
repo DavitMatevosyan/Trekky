@@ -38,6 +38,7 @@ export function createDesktopPlatform(
     tokens: credentialStore(server.url, shell, storedRefreshToken),
     links: desktopLinks(shell),
     server,
+    assistant: shell.assistant,
     ...overrides,
   }
 }

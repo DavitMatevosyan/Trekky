@@ -1,3 +1,4 @@
+import type { AgentEvent, AssistantRunner } from '../platform/assistant.ts'
 import type { DesktopShell } from '../platform/desktop/desktopShell.ts'
 
 /** A desktop shell for tests: records what the app asked of it and lets a test send a sign-in callback. */
@@ -38,10 +39,45 @@ export function fakeDesktopShell(overrides: Partial<DesktopShell> = {}): FakeDes
     }),
     checkForUpdate: vi.fn().mockResolvedValue(null),
     installUpdate: vi.fn().mockResolvedValue(undefined),
+    assistant: fakeAssistant(),
     onAuthCallback: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    ...overrides,
+  }
+}
+
+/** A started turn in a {@link FakeAssistant}: what the page asked, and a way to send the agent's events. */
+export interface FakeTurn {
+  id: number
+  prompt: string
+  sessionId: string | null
+  send(event: AgentEvent): void
+}
+
+/** An assistant runner for tests: ready by default; records turns and stops, and lets a test play the agent. */
+export interface FakeAssistant extends AssistantRunner {
+  turns: FakeTurn[]
+  stopped: number[]
+}
+
+export function fakeAssistant(overrides: Partial<AssistantRunner> = {}): FakeAssistant {
+  const turns: FakeTurn[] = []
+  const stopped: number[] = []
+  return {
+    turns,
+    stopped,
+    status: vi.fn<AssistantRunner['status']>().mockResolvedValue({ state: 'ready', version: '2.1.352 (Claude Code)' }),
+    openSignIn: vi.fn<AssistantRunner['openSignIn']>().mockResolvedValue(undefined),
+    startTurn: vi.fn<AssistantRunner['startTurn']>(async (prompt, sessionId, onEvent) => {
+      const id = turns.length + 1
+      turns.push({ id, prompt, sessionId, send: onEvent })
+      return id
+    }),
+    stopTurn: vi.fn<AssistantRunner['stopTurn']>(async (turnId) => {
+      stopped.push(turnId)
+    }),
     ...overrides,
   }
 }
