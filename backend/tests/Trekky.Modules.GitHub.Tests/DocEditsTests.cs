@@ -37,6 +37,15 @@ public sealed class DocEditsTests
     }
 
     [Fact]
+    public void A_move_pull_request_says_who_moved_the_doc_from_where_to_where_with_a_link_to_its_new_page()
+    {
+        Assert.Equal(
+            "Group the guides\n\n---\nMoved in Trekky by Ada \\[x\\]: guide\\/setup\\.md → [start\\/install\\.md](https://trekky.example/DOC/docs/start/install.md)",
+            DocEdits.MovePullRequestBody("Group the guides\r\n", "Ada [x]", "guide/setup.md", "start/install.md", "https://trekky.example/DOC/docs/start/install.md"));
+        Assert.EndsWith(": a\\.md → b\\.md", DocEdits.MovePullRequestBody("Rename", "Ada", "a.md", "b.md", null), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_pull_request_title_is_the_first_line_shortened()
     {
         Assert.Equal("First line", DocEdits.PullRequestTitle("First line\nSecond"));

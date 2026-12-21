@@ -11,6 +11,7 @@ import { DocPullRequests } from '../docs/DocPullRequests.tsx'
 import { buildDocTree, defaultDoc, docRoute, type DocsLocation } from '../docs/docPaths.ts'
 import { DocsSearch } from '../docs/DocsSearch.tsx'
 import { DocsTreeNav } from '../docs/DocsTreeNav.tsx'
+import { MoveDocForm } from '../docs/MoveDocForm.tsx'
 import { MyDrafts } from '../docs/MyDrafts.tsx'
 import { NewDocForm } from '../docs/NewDocForm.tsx'
 import { useDoc, useDocsTree, useRefreshDocs, type DocCommit } from '../docs/useDocs.ts'
@@ -101,7 +102,14 @@ function DocView({ project, path, location }: { project: Project; path: string; 
   if (doc.isPending) return <p className="text-muted-foreground">{messages.docs.loadingDoc}</p>
   if (doc.isError) {
     const status = statusOf(doc.error)
-    if (status === 404) return <p role="alert">{messages.docs.docNotFound}</p>
+    if (status === 404)
+      // A doc moved through Trekky shows its move here, and reading it is how Trekky sees the move merged (TREK-131).
+      return (
+        <div className="grid content-start gap-4">
+          <p role="alert">{messages.docs.docNotFound}</p>
+          <DocPullRequests projectId={project.id} projectKey={project.key} path={path} />
+        </div>
+      )
     if (status === 400) return <p role="alert">{messages.docs.badPath}</p>
     return <DocsUnavailable error={doc.error} projectKey={project.key} />
   }
@@ -122,10 +130,15 @@ function DocView({ project, path, location }: { project: Project; path: string; 
                 {messages.docs.edit.edit}
               </Link>
             )}
+            {can.editWork && (
+              <Link to={`${docRoute(project.key, data.path)}?move`} className="rounded-md border border-input px-3 py-1 text-sm font-medium hover:bg-muted">
+                {messages.docs.move.move}
+              </Link>
+            )}
           </div>
         </div>
       </div>
-      <DocPullRequests projectId={project.id} path={data.path} />
+      <DocPullRequests projectId={project.id} projectKey={project.key} path={data.path} />
       <DocWorkItems projectId={project.id} projectKey={project.key} path={data.path} />
       {data.stale && (
         <p role="status" className="rounded-md border border-border bg-muted px-3 py-2 text-sm">
@@ -187,19 +200,52 @@ function DocEditMode({ project, path, location, isNew, onDone }: DocEditModeProp
   )
 }
 
+interface DocMoveModeProps {
+  project: Project
+  path: string
+  docsPath: string
+  files: readonly { path: string }[]
+  onDone: (announcement: string) => void
+}
+
+/** Moving a doc (TREK-131), starting from the doc's blob SHA as it is opened now. */
+function DocMoveMode({ project, path, docsPath, files, onDone }: DocMoveModeProps) {
+  const can = usePermissions()
+  const doc = useDoc(project.id, path)
+
+  if (!can.editWork) return <p role="alert">{messages.docs.edit.readOnly}</p>
+  if (doc.isPending) return <p className="text-muted-foreground">{messages.docs.loadingDoc}</p>
+  if (doc.isError && !doc.data) {
+    return statusOf(doc.error) === 404 ? <p role="alert">{messages.docs.docNotFound}</p> : <DocsUnavailable error={doc.error} projectKey={project.key} />
+  }
+
+  return (
+    <MoveDocForm
+      projectId={project.id}
+      docsPath={docsPath}
+      path={path}
+      blobSha={doc.data.blobSha}
+      files={files}
+      onMoved={(pullRequest) => onDone(messages.docs.move.submitted(Number(pullRequest.number)))}
+      onCancel={() => onDone('')}
+    />
+  )
+}
+
 function DocsView({ project, path }: { project: Project; path: string | null }) {
   const can = usePermissions()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const editing = searchParams.has('edit')
   const creating = searchParams.has('new')
+  const moving = searchParams.has('move')
   const tree = useDocsTree(project.id)
   const refresh = useRefreshDocs(project.id)
   const [announcement, setAnnouncement] = useState('')
   // A message about the last edit (submitted, discarded) goes once the next edit or new doc starts.
   useEffect(() => {
-    if (editing || creating) setAnnouncement('')
-  }, [editing, creating])
+    if (editing || creating || moving) setAnnouncement('')
+  }, [editing, creating, moving])
   const files = tree.data?.files
   const nodes = useMemo(() => buildDocTree(files ?? []), [files])
   const location = useMemo<DocsLocation | null>(
@@ -268,6 +314,18 @@ function DocsView({ project, path }: { project: Project; path: string | null }) 
                 existing={data.files.map((file) => file.path)}
                 onStart={(newPath) => void navigate(`${docRoute(project.key, newPath)}?edit`)}
                 onCancel={() => void navigate(`/${project.key}/docs`)}
+              />
+            ) : moving && path && can.editWork ? (
+              <DocMoveMode
+                key={path}
+                project={project}
+                path={path}
+                docsPath={data.docsPath}
+                files={data.files}
+                onDone={(message) => {
+                  setAnnouncement(message)
+                  void navigate(docRoute(project.key, path))
+                }}
               />
             ) : editing && path && location ? (
               <DocEditMode

@@ -1,8 +1,8 @@
 namespace Trekky.Modules.GitHub.Domain;
 
 /// <summary>
-/// A doc edit submitted as a pull request (TREK-76, ADR-0035): where it went on GitHub and its last known state, which is
-/// read again from GitHub when the doc is opened and the state is older than <see cref="StatusFreshFor"/>.
+/// A doc edit or move submitted as a pull request (TREK-76, TREK-131, ADR-0035): where it went on GitHub and its last
+/// known state, which is read again from GitHub when the doc is opened and the state is older than <see cref="StatusFreshFor"/>.
 /// </summary>
 internal sealed class DocSubmission
 {
@@ -24,8 +24,14 @@ internal sealed class DocSubmission
     /// <summary>Who submitted it.</summary>
     public Guid UserId { get; init; }
 
-    /// <summary>The doc's path inside the docs folder.</summary>
+    /// <summary>The doc's path inside the docs folder; for a move, the path it moves to.</summary>
     public string Path { get; init; } = string.Empty;
+
+    /// <summary>
+    /// For a move (TREK-131), the path the doc moves from; <c>null</c> for an edit. When the move's pull request is seen
+    /// merged, links to this path follow the doc to <see cref="Path"/> (ADR-0043).
+    /// </summary>
+    public string? PreviousPath { get; init; }
 
     /// <summary>The branch the edit was committed to: <c>docs/&lt;slug&gt;-&lt;short id&gt;</c>.</summary>
     public string Branch { get; init; } = string.Empty;

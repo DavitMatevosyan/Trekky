@@ -139,7 +139,33 @@ export function useSubmitDraft(projectId: string) {
   })
 }
 
-/** The pull requests submitted for a doc, newest first, with their state (read again from GitHub after a minute). */
+/**
+ * Moves a doc to another path through a pull request (TREK-131). Throws ProblemError: 409 with `reason: 'docChanged'`
+ * when the doc changed on GitHub since it was opened, `'targetExists'` when the new path is taken, `'moveOpen'` with
+ * `pullRequest` when the same move already waits; 400 for a bad path or a missing summary.
+ */
+export function useMoveDoc(projectId: string) {
+  const { api } = useAuth()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: { path: string; newPath: string; baseBlobSha: string; summary: string }) => {
+      const { data, error } = await api.POST('/api/v1/projects/{projectId}/docs/moves', {
+        params: { path: { projectId } },
+        body: input,
+      })
+      if (!data) throw new ProblemError(asProblem(error))
+      return data
+    },
+    onSuccess: async (pullRequest) => {
+      await queryClient.invalidateQueries({ queryKey: pullRequestsKey(projectId, pullRequest.path) })
+      if (pullRequest.previousPath) {
+        await queryClient.invalidateQueries({ queryKey: pullRequestsKey(projectId, pullRequest.previousPath) })
+      }
+    },
+  })
+}
+
+/** The pull requests submitted for a doc (edits of it, moves from or to it), newest first, with their state (read again from GitHub after a minute). */
 export function useDocPullRequests(projectId: string, path: string) {
   const { api } = useAuth()
   return useQuery({

@@ -43,4 +43,25 @@ public sealed class DocEditValidatorsTests
     [InlineData("  \n ")]
     public void A_submit_needs_a_summary(string? summary)
         => Assert.Equal(["summary"], new SubmitDocDraftRequestValidator().Validate(new SubmitDocDraftRequest(summary)).Errors.Select(e => e.PropertyName));
+
+    [Fact]
+    public void A_move_between_two_Markdown_paths_with_the_opened_sha_and_a_summary_is_valid()
+        => Assert.True(new MoveDocRequestValidator().Validate(new MoveDocRequest("guide/setup.md", "start/Setup.md", Sha1, "Move")).IsValid);
+
+    [Theory]
+    [InlineData(null, "b.md", Sha1, "Move", "path")]
+    [InlineData("a.txt", "b.md", Sha1, "Move", "path")]
+    [InlineData("a.md", null, Sha1, "Move", "newPath")]
+    [InlineData("a.md", "a.md", Sha1, "Move", "newPath")]
+    [InlineData("a.md", "x/../b.md", Sha1, "Move", "newPath")]
+    [InlineData("a.md", "b.txt", Sha1, "Move", "newPath")]
+    [InlineData("a.md", "b.md", null, "Move", "baseBlobSha")]
+    [InlineData("a.md", "b.md", "abc", "Move", "baseBlobSha")]
+    [InlineData("a.md", "b.md", Sha1, " ", "summary")]
+    public void A_move_is_refused_on_the_field_that_is_wrong(string? path, string? newPath, string? sha, string summary, string field)
+    {
+        var result = new MoveDocRequestValidator().Validate(new MoveDocRequest(path, newPath, sha, summary));
+
+        Assert.Equal([field], result.Errors.Select(e => e.PropertyName).Distinct());
+    }
 }

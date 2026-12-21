@@ -181,6 +181,7 @@ internal sealed class GitHubDbContext(DbContextOptions<GitHubDbContext> options)
             submission.HasKey(s => s.Id);
             submission.Property(s => s.Id).ValueGeneratedNever();
             submission.Property(s => s.Path).HasMaxLength(DocFile.PathMaxLength).IsRequired();
+            submission.Property(s => s.PreviousPath).HasMaxLength(DocFile.PathMaxLength);
             submission.Property(s => s.Branch).HasMaxLength(BranchName.MaxLength).IsRequired();
             submission.Property(s => s.PullRequestUrl).HasMaxLength(500).IsRequired();
             submission.Property(s => s.Summary).HasMaxLength(DocSubmission.SummaryMaxLength).IsRequired();
@@ -192,6 +193,11 @@ internal sealed class GitHubDbContext(DbContextOptions<GitHubDbContext> options)
                 .OnDelete(DeleteBehavior.Cascade);
 
             submission.HasIndex(s => new { s.LinkId, s.Path }).HasDatabaseName("ix_doc_submissions_link_path");
+
+            // A doc's page also lists the moves away from it (TREK-131); only moves have a previous path.
+            submission.HasIndex(s => new { s.LinkId, s.PreviousPath })
+                .HasDatabaseName("ix_doc_submissions_link_previous_path")
+                .HasFilter("previous_path IS NOT NULL");
             submission.HasIndex(s => s.OrgId).HasDatabaseName("ix_doc_submissions_org");
         });
     }

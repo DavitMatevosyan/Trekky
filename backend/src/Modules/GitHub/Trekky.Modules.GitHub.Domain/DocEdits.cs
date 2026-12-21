@@ -77,6 +77,15 @@ internal static class DocEdits
         => $"{NormalizeSummary(summary)}\n\n---\nEdited in Trekky by {MarkdownText(TrailerText(userName))}: "
             + $"[{TrailerText(path).Replace("[", "\\[", StringComparison.Ordinal).Replace("]", "\\]", StringComparison.Ordinal)}]({trekkyUrl})";
 
+    /// <summary>The pull request body of a move (TREK-131): the summary, then who moved which doc where in Trekky.</summary>
+    /// <param name="trekkyUrl">The doc's page in Trekky at its new path, or <c>null</c> when Trekky's address is unknown.</param>
+    public static string MovePullRequestBody(string summary, string userName, string from, string to, string? trekkyUrl)
+    {
+        var target = MarkdownText(TrailerText(to));
+        return $"{NormalizeSummary(summary)}\n\n---\nMoved in Trekky by {MarkdownText(TrailerText(userName))}: "
+            + $"{MarkdownText(TrailerText(from))} → {(trekkyUrl is null ? target : $"[{target}]({trekkyUrl})")}";
+    }
+
     /// <summary>
     /// Plain text inside Markdown: every ASCII punctuation character escaped, so a display name like
     /// <c>[Team](https://x)</c> or <c>@org/team</c> shows as written instead of a link or a mention.

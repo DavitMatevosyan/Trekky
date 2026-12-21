@@ -106,6 +106,10 @@
       "value": "README.md"
     },
     {
+      "key": "docBlobSha",
+      "value": ""
+    },
+    {
       "key": "draftId",
       "value": ""
     },
@@ -1836,6 +1840,24 @@
             "method": "DELETE",
             "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/drafts/{{draftId}}",
             "description": "Deletes one of your drafts."
+          }
+        },
+        {
+          "name": "Move a doc",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"path\": \"{{docPath}}\",\n  \"newPath\": \"start/setup.md\",\n  \"baseBlobSha\": \"{{docBlobSha}}\",\n  \"summary\": \"Setup starts things off\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/docs/moves",
+            "description": "TREK-131: renames or moves a doc inside the docs folder. One commit on a new branch docs/<slug>-<id>, made as the Trekky app with you as co-author, adds the doc at newPath and deletes it at path; then a pull request against the project's branch. baseBlobSha is the doc's ETag when it was opened. 409 with reason docChanged (and currentBlobSha) when it changed since, targetExists when newPath is taken, moveOpen (with pullRequest) when the same move already waits, submitting while another request moves the same doc, branchMissing. Once Trekky sees the pull request merged, links to the doc follow it to newPath."
           }
         },
         {

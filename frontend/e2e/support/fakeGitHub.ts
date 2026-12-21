@@ -122,10 +122,19 @@ function contents(request: IncomingMessage, response: ServerResponse, path: stri
   )
 }
 
-/** What the API wrote (TREK-76): the branches it made (files changed on each), and the pull requests it opened. */
+/**
+ * What the API wrote (TREK-76): the branches it made (files changed on each; a file a move removed is `deleted`), and
+ * the pull requests it opened.
+ */
 export const writes = {
-  branches: new Map<string, Map<string, { content: Buffer; message: string }>>(),
+  branches: new Map<string, Map<string, { content: Buffer; message: string; deleted?: boolean }>>(),
   pulls: [] as { number: number; title: string; body: string; head: string; base: string }[],
+}
+
+/** Trees and commits the API made with the Git data API (TREK-131: a move), by SHA. */
+const created = {
+  trees: new Map<string, { path: string; sha: string | null }[]>(),
+  commits: new Map<string, { message: string; tree: { path: string; sha: string | null }[] }>(),
 }
 
 async function readJson(request: IncomingMessage): Promise<Record<string, unknown>> {
@@ -140,12 +149,42 @@ async function handleWrite(request: IncomingMessage, response: ServerResponse, r
   if (request.method === 'POST' && rest === '/git/refs') {
     const { ref, sha } = (await readJson(request)) as { ref?: string; sha?: string }
     const branch = ref?.replace(/^refs\/heads\//, '') ?? ''
-    if (sha !== COMMIT_SHA || !ref?.startsWith('refs/heads/') || writes.branches.has(branch)) {
+    const made = created.commits.get(sha ?? '')
+    if ((sha !== COMMIT_SHA && !made) || !ref?.startsWith('refs/heads/') || writes.branches.has(branch)) {
       json(response, { message: 'Reference already exists' }, 422)
     } else {
-      writes.branches.set(branch, new Map())
+      const changed = new Map<string, { content: Buffer; message: string; deleted?: boolean }>()
+      for (const entry of made?.tree ?? []) {
+        changed.set(entry.path, entry.sha === null
+          ? { content: Buffer.alloc(0), message: made?.message ?? '', deleted: true }
+          : { content: BLOBS.get(entry.sha) ?? Buffer.alloc(0), message: made?.message ?? '' })
+      }
+      writes.branches.set(branch, changed)
       json(response, { ref, object: { sha } }, 201)
     }
+    return true
+  }
+  if (request.method === 'POST' && rest === '/git/trees') {
+    const body = (await readJson(request)) as { base_tree?: string; tree?: { path: string; sha: string | null }[] }
+    if (body.base_tree !== treeSha('') || (body.tree ?? []).some((entry) => entry.sha !== null && !BLOBS.has(entry.sha))) {
+      json(response, { message: 'Invalid tree info' }, 422)
+      return true
+    }
+    const sha = sha1(`created tree ${JSON.stringify(body.tree)}`)
+    created.trees.set(sha, body.tree ?? [])
+    json(response, { sha }, 201)
+    return true
+  }
+  if (request.method === 'POST' && rest === '/git/commits') {
+    const body = (await readJson(request)) as { message?: string; tree?: string; parents?: string[] }
+    const tree = created.trees.get(body.tree ?? '')
+    if (!tree || body.parents?.length !== 1 || body.parents[0] !== COMMIT_SHA) {
+      json(response, { message: 'Invalid request' }, 422)
+      return true
+    }
+    const sha = sha1(`created commit ${body.tree} ${body.message}`)
+    created.commits.set(sha, { message: body.message ?? '', tree })
+    json(response, { sha }, 201)
     return true
   }
   if (request.method === 'PUT' && (match = /^\/contents\/(.+)$/.exec(rest))) {

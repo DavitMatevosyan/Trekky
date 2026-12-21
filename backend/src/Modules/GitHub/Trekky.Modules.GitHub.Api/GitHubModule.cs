@@ -28,6 +28,7 @@ public sealed class GitHubModule : IModule
         services.AddSingleton<IValidator<CreateDocDraftRequest>, CreateDocDraftRequestValidator>();
         services.AddSingleton<IValidator<SaveDocDraftRequest>, SaveDocDraftRequestValidator>();
         services.AddSingleton<IValidator<SubmitDocDraftRequest>, SubmitDocDraftRequestValidator>();
+        services.AddSingleton<IValidator<MoveDocRequest>, MoveDocRequestValidator>();
         services.AddGitHubInfrastructure(configuration);
     }
 

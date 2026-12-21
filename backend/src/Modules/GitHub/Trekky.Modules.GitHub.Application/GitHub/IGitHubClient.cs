@@ -88,6 +88,19 @@ internal interface IGitHubClient
         long installationId, string fullName, string branch, string path, byte[] content, string message, string? replacesSha,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Creates a tree from <paramref name="baseTreeSha"/> with <paramref name="changes"/> applied (a blob placed at a
+    /// path, or a path removed) and returns its SHA. Only Git objects are written: no branch moves. Throws
+    /// <see cref="GitHubWriteConflictException"/> when GitHub refuses a path (a folder in it is a file).
+    /// </summary>
+    Task<string> CreateTreeAsync(
+        long installationId, string fullName, string baseTreeSha, IReadOnlyList<GitHubTreeChange> changes,
+        CancellationToken cancellationToken);
+
+    /// <summary>Creates a commit of <paramref name="treeSha"/> on top of <paramref name="parentSha"/>, as the app; returns its SHA.</summary>
+    Task<string> CreateCommitAsync(
+        long installationId, string fullName, string message, string treeSha, string parentSha, CancellationToken cancellationToken);
+
     Task<GitHubPullRequest> CreatePullRequestAsync(
         long installationId, string fullName, string head, string baseBranch, string title, string body,
         CancellationToken cancellationToken);

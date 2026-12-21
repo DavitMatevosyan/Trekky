@@ -368,6 +368,155 @@ internal sealed class DocEditService(
         return kept > 0;
     }
 
+    public async Task<SubmitResult> MoveAsync(Guid projectId, MoveDocRequest request, Guid userId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var (linked, outcome) = await FindLinkAsync(projectId, cancellationToken);
+        if (linked is null)
+        {
+            return new(outcome);
+        }
+
+        var link = linked.Link;
+        var from = request.Path!;
+        var to = request.NewPath!;
+        try
+        {
+            // One move of a doc at a time (a double click, another window, a client retrying, or a move elsewhere): the
+            // lock lasts until the pull request is recorded, so a second request is refused at once, or comes after and
+            // finds it. The transaction spans the GitHub calls, a few seconds as a rule.
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            var key = $"doc-move:{link.Id}:{from}";
+            var locked = await db.Database
+                .SqlQuery<bool>($"SELECT pg_try_advisory_xact_lock(hashtextextended({key}, 0)) AS \"Value\"")
+                .SingleAsync(cancellationToken);
+            if (!locked)
+            {
+                return new(DocEditOutcome.Submitting);
+            }
+
+            // The same move already waiting in a pull request: point to it instead.
+            var open = await OpenMoveAsync(linked, from, to, cancellationToken);
+            var result = open is not null
+                ? new SubmitResult(DocEditOutcome.MoveOpen, ToPullRequest(open))
+                : await OpenMovePullRequestAsync(linked, from, to, request.BaseBlobSha!, DocEdits.NormalizeSummary(request.Summary!), userId, cancellationToken);
+            await transaction.CommitAsync(CancellationToken.None);
+            return result;
+        }
+        catch (GitHubWriteConflictException)
+        {
+            // GitHub refused the tree: something at the new path's folders is a file (guide.md/x.md with guide.md a file).
+            return new(DocEditOutcome.TargetExists);
+        }
+        catch (GitHubInstallationGoneException)
+        {
+            return new(DocEditOutcome.InstallationGone);
+        }
+    }
+
+    /// <summary>
+    /// An earlier move from <paramref name="from"/> to <paramref name="to"/> whose pull request is still open, its state
+    /// read again from GitHub first so one merged or closed since does not count.
+    /// </summary>
+    private async Task<DocSubmission?> OpenMoveAsync(LinkedRepository linked, string from, string to, CancellationToken cancellationToken)
+    {
+        var open = await db.DocSubmissions
+            .Where(s => s.LinkId == linked.Link.Id && s.RepositoryId == linked.Link.RepositoryId
+                && s.PreviousPath == from && s.Path == to
+                && s.Status != PullRequestStatus.Merged && s.Status != PullRequestStatus.Closed)
+            .OrderByDescending(s => s.SubmittedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (open is null)
+        {
+            return null;
+        }
+
+        await RefreshAndSaveAsync(linked, open, time.GetUtcNow(), cancellationToken);
+        return open.Status is PullRequestStatus.Merged or PullRequestStatus.Closed ? null : open;
+    }
+
+    /// <summary>
+    /// The GitHub half of a move: the conflict check, then one commit that places the doc's blob at the new path and
+    /// removes the old one, its branch and pull request; then the submission and its event.
+    /// </summary>
+    private async Task<SubmitResult> OpenMovePullRequestAsync(
+        LinkedRepository linked, string from, string to, string baseBlobSha, string summary, Guid userId, CancellationToken cancellationToken)
+    {
+        var orgId = tenant.OrgId ?? throw new InvalidOperationException("Moving a doc needs a tenant.");
+        var link = linked.Link;
+        var installationId = linked.Installation.InstallationId;
+        var repository = link.RepositoryFullName;
+        var fromInRepository = DocPath.InRepository(link.DocsPath, from);
+        var toInRepository = DocPath.InRepository(link.DocsPath, to);
+
+        var head = await github.GetBranchHeadAsync(installationId, repository, link.Branch, cancellationToken);
+        if (head is null)
+        {
+            return new(DocEditOutcome.BranchMissing);
+        }
+
+        // The conflict check, like an If-Match: the doc on the branch must still be the version that was opened.
+        var currentSha = await github.GetFileShaAsync(installationId, repository, head.Sha, fromInRepository, cancellationToken);
+        if (currentSha != baseBlobSha)
+        {
+            return new(DocEditOutcome.Conflict, CurrentBlobSha: currentSha);
+        }
+
+        if (await github.GetPathKindAsync(installationId, repository, head.Sha, toInRepository, cancellationToken) != GitHubPathKind.Missing)
+        {
+            return new(DocEditOutcome.TargetExists);
+        }
+
+        // One commit on the branch head with only this change: the same blob at the new path, the old path removed.
+        var user = (await users.FindMembersAsync([userId], cancellationToken)).GetValueOrDefault(userId);
+        var userName = user?.DisplayName ?? "A Trekky user";
+        var tree = await github.CreateTreeAsync(
+            installationId,
+            repository,
+            head.TreeSha,
+            [new GitHubTreeChange(toInRepository, baseBlobSha), new GitHubTreeChange(fromInRepository, null)],
+            cancellationToken);
+        var commit = await github.CreateCommitAsync(
+            installationId, repository, DocEdits.CommitMessage(summary, userName, user?.Email), tree, head.Sha, cancellationToken);
+        var branch = await CreateBranchAsync(linked, to, commit, cancellationToken);
+
+        var projectKey = await ProjectKeyAsync(link.ProjectId, cancellationToken);
+        var trekkyUrl = projectKey is null ? null : links.Doc(projectKey, to);
+        var pull = await github.CreatePullRequestAsync(
+            installationId,
+            repository,
+            branch,
+            link.Branch,
+            DocEdits.PullRequestTitle(summary),
+            DocEdits.MovePullRequestBody(summary, userName, from, to, trekkyUrl),
+            cancellationToken);
+
+        // The pull request exists now: record it whatever happens to the request (CancellationToken.None).
+        var now = time.GetUtcNow();
+        var submission = new DocSubmission
+        {
+            Id = Guid.CreateVersion7(now),
+            OrgId = orgId,
+            LinkId = link.Id,
+            ProjectId = link.ProjectId,
+            RepositoryId = link.RepositoryId,
+            UserId = userId,
+            Path = to,
+            PreviousPath = from,
+            Branch = branch,
+            PullRequestNumber = pull.Number,
+            PullRequestUrl = pull.HtmlUrl,
+            Summary = summary,
+            SubmittedAt = now,
+            Status = PullRequestStatus.Open,
+            StatusCheckedAt = now,
+        };
+        db.DocSubmissions.Add(submission);
+        db.AddActivityEvent(DocEditEvents.MoveSubmitted(submission, projectKey));
+        await db.SaveChangesAsync(CancellationToken.None);
+        return new(DocEditOutcome.Created, ToPullRequest(submission));
+    }
+
     /// <summary>The user's draft in the project's current repository and docs folder, untracked.</summary>
     private Task<DocDraft?> FindSubmittableAsync(ProjectRepository link, Guid draftId, Guid userId, CancellationToken cancellationToken)
         => db.DocDrafts.AsNoTracking().FirstOrDefaultAsync(
@@ -388,7 +537,8 @@ internal sealed class DocEditService(
         var submissions = docPath is null
             ? []
             : await db.DocSubmissions
-                .Where(s => s.LinkId == linked.Link.Id && s.RepositoryId == linked.Link.RepositoryId && s.Path == docPath)
+                .Where(s => s.LinkId == linked.Link.Id && s.RepositoryId == linked.Link.RepositoryId
+                    && (s.Path == docPath || s.PreviousPath == docPath))
                 .OrderByDescending(s => s.SubmittedAt)
                 .Take(MaxPullRequestsPerDoc)
                 .ToListAsync(cancellationToken);
@@ -402,13 +552,11 @@ internal sealed class DocEditService(
         {
             try
             {
+                // Each saved as it is read, so a merge seen before GitHub fails on a later one is kept.
                 foreach (var submission in stale)
                 {
-                    await RefreshStatusAsync(linked, submission, now, cancellationToken);
+                    await RefreshAndSaveAsync(linked, submission, now, cancellationToken);
                 }
-
-                // A copy of GitHub's state, like the docs cache: no activity events (ADR-0035; TREK-79 brings webhooks).
-                await db.SaveChangesAsync(cancellationToken);
             }
             catch (Exception exception) when (exception is GitHubUnavailableException or GitHubInstallationGoneException)
             {
@@ -434,6 +582,46 @@ internal sealed class DocEditService(
     }
 
     private static string Lf(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Reads a submission's state again from GitHub and saves it. A copy of GitHub's state, like the docs cache, so no
+    /// activity events (ADR-0035; TREK-79 brings webhooks), except <see cref="DocMovedEvent"/> when a move is seen merged
+    /// for the first time (TREK-131): it commits with the state, so the doc's links move exactly when Trekky records the
+    /// merge, and only once even when two requests see the merge at the same moment.
+    /// </summary>
+    private async Task RefreshAndSaveAsync(
+        LinkedRepository linked, DocSubmission submission, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var before = submission.Status;
+        await RefreshStatusAsync(linked, submission, now, cancellationToken);
+        if (submission.PreviousPath is null || before == PullRequestStatus.Merged || submission.Status != PullRequestStatus.Merged)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
+        // Inside a move's transaction (MoveAsync) it commits with that; otherwise in its own.
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        // The row lock makes a second request wait here, then find it merged already.
+        var first = await db.DocSubmissions
+            .Where(s => s.Id == submission.Id && s.Status != PullRequestStatus.Merged)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.Status, PullRequestStatus.Merged), cancellationToken);
+        if (first == 1)
+        {
+            var url = GitHubUrls.File(
+                linked.Link.RepositoryFullName, linked.Link.Branch, DocPath.InRepository(linked.Link.DocsPath, submission.Path));
+            db.AddActivityEvent(DocEditEvents.Moved(submission, await ProjectKeyAsync(submission.ProjectId, cancellationToken), url, now));
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+    }
 
     private async Task RefreshStatusAsync(LinkedRepository linked, DocSubmission submission, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -520,6 +708,7 @@ internal sealed class DocEditService(
         => new(
             submission.Id,
             submission.Path,
+            submission.PreviousPath,
             submission.PullRequestNumber,
             submission.PullRequestUrl,
             submission.Branch,

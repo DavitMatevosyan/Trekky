@@ -2,7 +2,8 @@ namespace Trekky.Modules.Links.Domain;
 
 /// <summary>
 /// A link between two entities, possibly of different products (TREK-78, ADR-0043): each end is an EntityRef
-/// (type, id, key, url), so new kinds of links need no schema change. Links are created and deleted, never edited.
+/// (type, id, key, url), so new kinds of links need no schema change. Links are created and deleted, never edited,
+/// except that a doc end follows its doc when Trekky moves the doc (TREK-131): then its key and url change.
 /// What an end looks like now (title, status, whether it still exists) is read from its owner, never from the row.
 /// </summary>
 internal sealed class Link
@@ -37,10 +38,10 @@ internal sealed class Link
     public Guid ToId { get; init; }
 
     /// <summary>For a doc: its path inside the docs folder, e.g. <c>guide/setup.md</c>.</summary>
-    public string? ToKey { get; init; }
+    public string? ToKey { get; set; }
 
     /// <summary>For a doc: the file on GitHub when it was linked.</summary>
-    public string? ToUrl { get; init; }
+    public string? ToUrl { get; set; }
 
     public Guid CreatedBy { get; init; }
 

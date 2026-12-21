@@ -1,4 +1,4 @@
-import { buildDocTree, defaultDoc, docRoute, newDocPath, resolveDocTarget, type DocsLocation } from './docPaths.ts'
+import { buildDocTree, defaultDoc, docFolders, docRoute, moveSuggestions, newDocPath, resolveDocTarget, type DocsLocation } from './docPaths.ts'
 
 const location: DocsLocation = { repository: 'acme/handbook', branch: 'dev', docsPath: 'docs/' }
 
@@ -103,5 +103,20 @@ describe('newDocPath', () => {
 
   it.each(['', '   ', '/abs.md', '../x.md', 'a/./b.md', 'a//b.md', 'a\\b.md', 'notes.txt', 'folder/'])('refuses %j', (input) => {
     expect(newDocPath(input)).toBeNull()
+  })
+})
+
+describe('docFolders and moveSuggestions (TREK-131)', () => {
+  it('lists every folder that holds a doc, nested ones too', () => {
+    expect(docFolders([{ path: 'README.md' }, { path: 'guide/advanced/tuning.md' }, { path: 'guide/setup.md' }, { path: 'api/x.md' }])).toEqual([
+      'api',
+      'guide',
+      'guide/advanced',
+    ])
+  })
+
+  it('offers the doc under its own name in every other folder', () => {
+    expect(moveSuggestions('guide/setup.md', ['api', 'guide'])).toEqual(['setup.md', 'api/setup.md'])
+    expect(moveSuggestions('README.md', ['guide'])).toEqual(['guide/README.md'])
   })
 })

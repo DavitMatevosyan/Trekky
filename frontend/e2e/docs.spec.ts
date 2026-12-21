@@ -123,6 +123,33 @@ test('an owner edits a doc with a live preview and submits it as a pull request'
   await expect(pullRequests.getByText('Open', { exact: true })).toBeVisible()
 })
 
+test('an owner moves a doc to another folder as a pull request', async ({ page }) => {
+  await linkedDocsProject(page)
+  await page.goto('/DOC/docs/guide/setup.md')
+  await page.getByRole('link', { name: 'Move' }).click()
+
+  // TREK-131: a new path inside the docs folder and a summary; the doc moves in a pull request.
+  const form = page.getByRole('form', { name: 'Move guide/setup.md' })
+  await form.getByRole('combobox', { name: 'New path' }).fill('start/setup.md')
+  await form.getByRole('textbox', { name: 'Summary' }).fill('Setup starts things off')
+  await form.getByRole('button', { name: 'Submit move as pull request' }).click()
+  await expect(page.getByText(/Move submitted as pull request #\d+\./)).toBeVisible()
+
+  // On GitHub: one commit on a docs/ branch that adds the same text at the new path and deletes the old one.
+  const pull = writes.pulls.at(-1)
+  expect(pull?.title).toBe('Setup starts things off')
+  expect(pull?.head).toMatch(/^docs\/setup-[0-9a-f]{6}$/)
+  expect(pull?.body).toContain('/DOC/docs/start/setup.md')
+  const changed = writes.branches.get(pull?.head ?? '')
+  expect([...(changed?.keys() ?? [])].sort()).toEqual(['docs/guide/setup.md', 'docs/start/setup.md'])
+  expect(changed?.get('docs/guide/setup.md')?.deleted).toBe(true)
+  expect(changed?.get('docs/start/setup.md')?.content.toString()).toContain('Run Docker Compose')
+
+  // The doc lists the move until it is merged; the links follow it then (the .NET tests cover the merge).
+  const pullRequests = page.getByRole('region', { name: 'Pull requests' })
+  await expect(pullRequests.getByText('Moves guide/setup.md → start/setup.md')).toBeVisible()
+})
+
 test('an owner links a doc to a work item, finds the item on the doc and removes the link', async ({ page }) => {
   await linkedDocsProject(page)
   await page.goto('/DOC')

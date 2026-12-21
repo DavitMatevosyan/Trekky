@@ -100,6 +100,11 @@ export function historySentence(event: Pick<HistoryEvent, 'eventType' | 'schemaV
       const path = asText(payload.path)
       return path === null ? text.unknownChange : text.docUnlinked(path)
     }
+    case 'WorkItemDocLinkMoved': {
+      const from = asText(payload.from)
+      const to = asText(payload.to)
+      return from === null || to === null ? text.unknownChange : text.docLinkMoved(from, to)
+    }
     default:
       return text.unknownChange
   }
