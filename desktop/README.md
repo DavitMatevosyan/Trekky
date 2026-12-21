@@ -39,6 +39,23 @@ npm run typecheck:e2e    # strict type check of e2e/ with the frontend's TypeScr
 - The MSI registers `trekky://`. Debug builds register it for the current user on start (`HKCU\Software\Classes\trekky`, pointing at the debug exe). Delete that key after testing a debug build if you then install the MSI.
 - A sign-in started before the app was closed can't finish after a restart: the browser's link opens the app, which shows the login page again.
 
+## Trekky Assistant's runner
+
+The assistant (TREK-61, ADR-0031) runs the user's own Claude Code CLI. The code is in `src-tauri/src/assistant/`:
+
+- The web app's `/assistant` page (no nav link yet, TREK-65) calls four commands: `assistant_status`, `assistant_open_sign_in`, `assistant_start_turn` and `assistant_stop_turn`. It never names a program or a flag.
+- `claude` is looked up on `PATH` (`claude.exe`, then `.cmd`/`.bat`; absolute folders only) on every use. The environment is passed on unchanged, so that is the `PATH` Trekky started with: after installing Claude Code, restart Trekky. When `claude` exits, anything it left running is ended too.
+- "Installed" means `claude --version` answers. "Signed in" comes from `claude auth status --json`: only its `loggedIn` field is read, and only `false` counts as signed out. "Open terminal to sign in" starts `claude` in its own console window.
+- A turn runs `claude -p` with fixed flags (`claude_code::turn_args`): stream-json output with partial text, only the Trekky MCP server (`--strict-mcp-config`), no built-in tools (`--tools ""`), only the user's own settings, and Trekky Assistant's instructions (`system_prompt.md`). The prompt goes over standard input. `--resume <id>` is added only for a valid UUID.
+- One turn runs at a time. Each turn runs in a Windows job object, so Stop, closing Trekky, and leaving or reloading the page end everything it started.
+- "Open terminal to sign in" uses `CreateProcessW` without handle inheritance, so `claude` gets the new console's keyboard and screen even in a release build, which has no standard handles.
+- Its files are in `%LOCALAPPDATA%\app.trekky.desktop\assistant`:
+  - `workspace\` is the CLI's empty working folder.
+  - `mcp.json` points at `<server>/mcp`. The signed-in user's token comes with TREK-64.
+  - `system-prompt.md` holds the instructions.
+  - `turns.jsonl` gets one line per turn with how it ended, time to first token, total time, tool calls, tokens and the reported cost (ADR-0042). No prompt or reply text is kept.
+- `stream_json.rs` turns the CLI's output into the provider-neutral events. Its tests use lines from a real 2.1.x run, and fake agents (`.cmd` files) test the process side. Debug builds take a fake agent from `TREKKY_AGENT_PATH` in place of `claude` on `PATH`, for desktop e2e runs and manual checks (the chat's e2e comes with TREK-65).
+
 ## Installer
 
 - The MSI includes the WebView2 offline installer.

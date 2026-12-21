@@ -648,6 +648,67 @@ export const messages = {
       checksUnreadable: 'Trekky can’t read this pull request’s checks yet (the GitHub App needs the Checks permission).',
     },
   },
+  /**
+   * Trekky Assistant (TREK-63, ADR-0031): it runs the user's own Claude Code on their computer, in the desktop app
+   * only. Plain text may say so; no Claude Code or Anthropic name is part of the feature's name.
+   */
+  assistant: {
+    title: 'Trekky Assistant',
+    intro: 'Trekky Assistant runs Claude Code on your computer and works in Trekky as you.',
+    desktopOnly: 'Trekky Assistant is available in the Trekky desktop app.',
+    checking: 'Checking for Claude Code on this computer…',
+    checkFailed: 'Trekky could not check for Claude Code. Please try again.',
+    checkAgain: 'Check again',
+    notInstalled: {
+      title: 'Claude Code is not installed',
+      body: 'Trekky Assistant needs Claude Code on this computer. Install it, then restart Trekky so it finds Claude Code.',
+      install: 'How to install Claude Code',
+      usage: 'Each answer counts against your own Claude plan, or is billed to your own API key or cloud account.',
+      usageLink: 'Using Claude Code with your Claude plan',
+    },
+    notSignedIn: {
+      title: 'Sign in to Claude Code',
+      body: 'Claude Code is installed, but it is not signed in. Open a terminal, sign in there, then check again.',
+      openTerminal: 'Open terminal to sign in',
+      openFailed: 'The terminal could not be opened. Open one yourself and run claude to sign in.',
+    },
+    ready: (version: string) => `Ready. Claude Code ${version.replace(/\s*\(Claude Code\)$/, '')}`,
+    conversation: 'Conversation',
+    prompt: 'Ask Trekky Assistant',
+    promptHint: 'For example: Which bugs in TREK are in progress? Press Ctrl+Enter to send.',
+    send: 'Send',
+    stop: 'Stop',
+    newConversation: 'New conversation',
+    you: 'You',
+    reply: 'Trekky Assistant',
+    answering: 'Trekky Assistant is answering…',
+    answered: 'Trekky Assistant answered.',
+    /** A tool's name without the MCP server's prefix (`mcp__trekky__get_work_item` → `get_work_item`). */
+    tool: (name: string) => `Used ${name.replace(/^mcp__[^_]+__/, '')}`,
+    toolRunning: (name: string) => `Using ${name.replace(/^mcp__[^_]+__/, '')}…`,
+    toolFailed: (name: string) => `${name.replace(/^mcp__[^_]+__/, '')} failed`,
+    notAllowed: (name: string) => `Not allowed to use ${name}`,
+    metrics: (firstTokenMs: number | null, totalMs: number, toolCalls: number, tokens: number) =>
+      [
+        firstTokenMs === null ? null : `first words after ${(firstTokenMs / 1000).toFixed(1)} s`,
+        `${(totalMs / 1000).toFixed(1)} s in all`,
+        `${toolCalls} tool ${toolCalls === 1 ? 'call' : 'calls'}`,
+        `${tokens.toLocaleString('en-US')} tokens`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    errors: (code: string, message: string): string =>
+      (
+        {
+          stopped: 'Stopped.',
+          not_signed_in: 'Claude Code is not signed in. Sign in, then try again.',
+          not_installed: 'Claude Code is not installed on this computer.',
+          no_server: 'Connect Trekky to a server first.',
+          busy: 'Trekky Assistant is still answering. Please wait a moment.',
+          invalid_prompt: 'Write a question of up to 32,000 characters.',
+        } as Record<string, string | undefined>
+      )[code] ?? (code === 'agent_failed' && message ? `Something went wrong: ${message}` : 'Trekky Assistant could not answer. Please try again.'),
+  },
   /** The Windows desktop app's own screens (ADR-0018). */
   desktop: {
     starting: 'Starting Trekky…',

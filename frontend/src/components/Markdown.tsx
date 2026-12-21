@@ -8,14 +8,27 @@ import { usePlatform } from '../platform/PlatformContext.ts'
  * A link in a user's Markdown. One that leads out of the app may be opened by the platform itself (the desktop app: the
  * system browser, TRK-23); everything else, and modified clicks (new tab, new window), is left to the browser.
  */
-export function ExternalLink({ href, title, links, children }: { href: string; title?: string; links: ExternalLinks; children: ReactNode }) {
+export function ExternalLink({
+  href,
+  title,
+  links,
+  className,
+  children,
+}: {
+  href: string
+  title?: string
+  links: ExternalLinks
+  /** Its look, where no container styles its links (Markdown's does). */
+  className?: string
+  children: ReactNode
+}) {
   function onClick(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const url = externalUrl(href)
     if (url !== null && links.open(url)) event.preventDefault()
   }
   return (
-    <a href={href} title={title} onClick={onClick}>
+    <a href={href} title={title} className={className} onClick={onClick}>
       {children}
     </a>
   )
