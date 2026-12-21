@@ -33,6 +33,11 @@ Links module's `DocMovedLinkSink` consumes it: it moves the doc's links and writ
 - A sink that throws leaves the event pending. The dispatcher retries it, and the other sinks see it again (the
   activity log deduplicates on `event_id`). Sinks must be safe to run twice. A sink that is idempotent by state, like
   the link move, can act on a row created between two deliveries, which is accepted.
+- Reactions that must happen in order rely on event order. A doc's moves form a chain (A → B → C): a move away from a
+  path is submitted only after Trekky has read back, and so recorded, any move into that path, and moves seen merged
+  together are recorded oldest first, so `DocMoved` events are written in the order the moves happened. The
+  dispatcher skips a row that fails and delivers the ones behind it, so a `DocMoved` that keeps failing while a later
+  move of the same doc is merged and delivered could leave links on the middle path. That is rare and accepted.
 - A reaction lags its cause by up to the dispatcher interval (500 ms) and waits until the cause is seen. A doc move is
   seen when its pull requests are read again from GitHub, which happens when the old or new doc's page is opened.
   TREK-79 (webhooks) can make that immediate.

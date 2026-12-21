@@ -395,6 +395,10 @@ internal sealed class DocEditService(
                 return new(DocEditOutcome.Submitting);
             }
 
+            // A move that made this doc's path and is not recorded as merged yet is read now, so its DocMoved is always
+            // written before this move's: links then follow a chain of moves (A → B → C) in order.
+            await RecordMovesIntoAsync(linked, from, cancellationToken);
+
             // The same move already waiting in a pull request: point to it instead.
             var open = await OpenMoveAsync(linked, from, to, cancellationToken);
             var result = open is not null
@@ -411,6 +415,22 @@ internal sealed class DocEditService(
         catch (GitHubInstallationGoneException)
         {
             return new(DocEditOutcome.InstallationGone);
+        }
+    }
+
+    /// <summary>The state of every move to <paramref name="path"/> not yet seen merged or closed, read again from GitHub, oldest first.</summary>
+    private async Task RecordMovesIntoAsync(LinkedRepository linked, string path, CancellationToken cancellationToken)
+    {
+        var moves = await db.DocSubmissions
+            .Where(s => s.LinkId == linked.Link.Id && s.RepositoryId == linked.Link.RepositoryId
+                && s.Path == path && s.PreviousPath != null
+                && s.Status != PullRequestStatus.Merged && s.Status != PullRequestStatus.Closed)
+            .OrderBy(s => s.SubmittedAt)
+            .ToListAsync(cancellationToken);
+        var now = time.GetUtcNow();
+        foreach (var move in moves)
+        {
+            await RefreshAndSaveAsync(linked, move, now, cancellationToken);
         }
     }
 
@@ -544,9 +564,11 @@ internal sealed class DocEditService(
                 .ToListAsync(cancellationToken);
 
         var now = time.GetUtcNow();
+        // Oldest first, so moves seen merged together write their DocMoved events in the order they happened.
         var stale = submissions
             .Where(s => s.Status is not (PullRequestStatus.Merged or PullRequestStatus.Closed)
                 && now - s.StatusCheckedAt >= DocSubmission.StatusFreshFor)
+            .OrderBy(s => s.SubmittedAt)
             .ToList();
         if (stale.Count > 0)
         {

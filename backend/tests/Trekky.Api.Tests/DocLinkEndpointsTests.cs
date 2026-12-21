@@ -382,6 +382,50 @@ public sealed class DocLinkEndpointsTests(TrekkyApiFactory factory)
         Assert.Single(history.GetProperty("items").EnumerateArray(), e => e.GetProperty("eventType").GetString() == "WorkItemDocLinkMoved");
     }
 
+    [Fact]
+    public async Task Links_follow_a_chain_of_moves_to_the_last_path()
+    {
+        using var owner = await AuthFlow.SignedUpUserAsync(factory);
+        var docs = await LinkedDocsAsync(owner);
+        var item = await CreateItemAsync(owner, docs.ProjectId, "Write the setup guide");
+        var link = await LinkedAsync(owner, item.Id, "guide/setup.md");
+        const string text = "# Setting up\n\nRun Docker Compose.\n";
+        var sha = FakeGitHub.BlobSha(System.Text.Encoding.UTF8.GetBytes(text));
+
+        async Task<FakeGitHub.FakePullRequest> MoveAndMergeAsync(string from, string to)
+        {
+            var move = await SendAsync(owner, HttpMethod.Post, $"/api/v1/projects/{docs.ProjectId}/docs/moves",
+                JsonContent.Create(new { path = from, newPath = to, baseBlobSha = sha, summary = $"Move to {to}" }));
+            Assert.True(move.StatusCode == HttpStatusCode.Created, await move.Content.ReadAsStringAsync());
+            var pull = GitHub.PullRequests(docs.Repository)[^1];
+            pull.State = "closed";
+            pull.Merged = true;
+            GitHub.CommitFiles(docs.Repository, "dev", $"Merge #{pull.Number}", new Dictionary<string, string?>
+            {
+                [$"docs/{from}"] = null,
+                [$"docs/{to}"] = text,
+            });
+            return pull;
+        }
+
+        // TREK-131: A → B is merged but not yet read back (its state is fresh) when B → C is submitted.
+        await MoveAndMergeAsync("guide/setup.md", "guide/install.md");
+        await MoveAndMergeAsync("guide/install.md", "guide/final.md");
+
+        // B → C is read back merged from its new page; A → B was recorded before B → C was submitted.
+        await AgeStatusesAsync(docs.ProjectId);
+        await GetAsync<JsonElement>(owner, PullRequestsPath(docs.ProjectId, "guide/final.md"));
+
+        DocLinkBody? current = null;
+        for (var attempt = 0; attempt < 50 && current?.Path != "guide/final.md"; attempt++)
+        {
+            await Task.Delay(200);
+            current = Assert.Single((await GetAsync<DocLinkListBody>(owner, $"/api/v1/work-items/{item.Id}/doc-links")).Items);
+        }
+
+        Assert.Equal((link.Id, "guide/final.md"), (current!.Id, current.Path));
+    }
+
     /// <summary>Marks the project's processed <paramref name="eventType"/> in the github outbox pending again, and waits until it is delivered.</summary>
     private async Task RedeliverAsync(Guid projectId, string eventType)
     {
