@@ -26,6 +26,12 @@ internal static class DocEditEndpoints
     /// <summary>The <c>reason</c> of a 409 when the draft is being submitted already (a double click, another window).</summary>
     public const string SubmittingReason = "submitting";
 
+    /// <summary>The <c>reason</c> of a 409 when a move's new path is taken (TREK-131).</summary>
+    public const string TargetExistsReason = "targetExists";
+
+    /// <summary>The <c>reason</c> of a 409 when the same move already waits in an open pull request (TREK-131).</summary>
+    public const string MoveOpenReason = "moveOpen";
+
     public static IEndpointRouteBuilder MapDocEditEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var docs = endpoints.MapGroup("/projects/{projectId:guid}/docs")
@@ -125,6 +131,25 @@ internal static class DocEditEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status502BadGateway)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        docs.MapPost("/moves", MoveAsync)
+            .WithName("MoveDoc")
+            .RequireAuthorization(TrekkyPolicies.EditWork)
+            .WithSummary("Rename or move a doc inside the docs folder as a pull request")
+            .WithDescription("Creates the branch docs/<slug>-<short id> with one commit, made as the Trekky app with you as "
+                + "co-author, that adds the doc at newPath and deletes it at path, and opens a pull request with the summary. "
+                + "baseBlobSha is the doc's ETag when it was opened. 409 with reason docChanged and currentBlobSha (null when "
+                + "deleted) when the doc changed on GitHub since; targetExists when something is at newPath; branchMissing; "
+                + "moveOpen with pullRequest when the same move already waits in an open pull request; submitting while "
+                + "another request is moving the same doc. Once Trekky sees the "
+                + "pull request merged, links to the doc follow it to newPath.")
+            .Produces<DocPullRequest>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status502BadGateway)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
@@ -276,14 +301,71 @@ internal static class DocEditEndpoints
                 title: "Nothing changed",
                 detail: "The draft is the same as the doc on GitHub, so there is nothing to submit.",
                 statusCode: StatusCodes.Status422UnprocessableEntity),
-            DocEditOutcome.BranchMissing => TypedResults.Problem(
-                title: "Docs branch missing",
-                detail: "The project's docs branch no longer exists on GitHub. An Admin can pick another in project settings.",
-                statusCode: StatusCodes.Status409Conflict,
-                extensions: new Dictionary<string, object?> { ["reason"] = BranchMissingReason }),
+            DocEditOutcome.BranchMissing => BranchMissing(),
             _ => Problem(result.Outcome),
         };
     }
+
+    private static async Task<IResult> MoveAsync(
+        Guid projectId,
+        MoveDocRequest request,
+        IValidator<MoveDocRequest> validator,
+        IDocEditService service,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
+    {
+        if (UserId(principal) is not { } userId)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var validation = await validator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return TypedResults.ValidationProblem(validation.ToDictionary());
+        }
+
+        var result = await service.MoveAsync(projectId, request, userId, cancellationToken);
+        return result.Outcome switch
+        {
+            DocEditOutcome.Created => TypedResults.Created(
+                $"/api/v1/projects/{projectId}/docs/pull-requests?path={Uri.EscapeDataString(result.PullRequest!.Path)}",
+                result.PullRequest),
+            DocEditOutcome.Conflict => TypedResults.Problem(
+                title: "Doc changed on GitHub",
+                detail: "Someone changed or moved this doc since you opened it. Open it again, then move it.",
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["reason"] = DocChangedReason,
+                    ["currentBlobSha"] = result.CurrentBlobSha,
+                }),
+            DocEditOutcome.TargetExists => TypedResults.Problem(
+                title: "Path taken",
+                detail: "There is already a file or folder at the new path. Pick another.",
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["reason"] = TargetExistsReason }),
+            DocEditOutcome.Submitting => TypedResults.Problem(
+                title: "Already moving",
+                detail: "This doc is being moved already. Wait for that to finish.",
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["reason"] = SubmittingReason }),
+            DocEditOutcome.MoveOpen => TypedResults.Problem(
+                title: "Move already submitted",
+                detail: "This move already waits in an open pull request.",
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["reason"] = MoveOpenReason, ["pullRequest"] = result.PullRequest }),
+            DocEditOutcome.BranchMissing => BranchMissing(),
+            _ => Problem(result.Outcome),
+        };
+    }
+
+    private static ProblemHttpResult BranchMissing()
+        => TypedResults.Problem(
+            title: "Docs branch missing",
+            detail: "The project's docs branch no longer exists on GitHub. An Admin can pick another in project settings.",
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["reason"] = BranchMissingReason });
 
     private static Guid? UserId(ClaimsPrincipal principal)
         => Guid.TryParse(principal.FindFirstValue(TrekkyClaimTypes.Subject), out var userId) ? userId : null;

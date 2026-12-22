@@ -205,6 +205,12 @@ tokens live only in the API's memory and the app's private key comes from config
 | `linked_by`, `linked_at` | uuid, timestamptz | who saved the current settings, and when |
 | `xmin` | xid | ETag for `PUT` |
 
+`doc_submissions` — doc edits (TREK-76, ADR-0035) and moves (TREK-131) submitted as pull requests, with the state last
+read from GitHub: `path` (the doc; for a move, where it moves to), `previous_path` (for a move, where it moves from;
+null for an edit), `branch`, `pull_request_number`, `pull_request_url`, `summary`, `status`, `checks_readable`,
+`status_checked_at`. A doc's page lists the rows whose `path` or `previous_path` is that doc. When a move is first read
+back as merged, its `DocMoved` event commits with that state, and the Links module moves the doc's links on it.
+
 ## Database roles
 
 | Role | Used by | Rights |

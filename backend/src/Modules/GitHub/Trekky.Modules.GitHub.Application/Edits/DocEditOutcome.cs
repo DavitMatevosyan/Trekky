@@ -26,4 +26,10 @@ internal enum DocEditOutcome
 
     /// <summary>Another submit of the same draft is under way.</summary>
     Submitting,
+
+    /// <summary>A move's new path is taken on GitHub (TREK-131).</summary>
+    TargetExists,
+
+    /// <summary>The same move already has an open pull request (TREK-131).</summary>
+    MoveOpen,
 }

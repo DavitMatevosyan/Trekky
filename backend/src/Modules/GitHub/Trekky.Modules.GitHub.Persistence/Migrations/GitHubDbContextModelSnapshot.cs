@@ -18,7 +18,7 @@ namespace Trekky.Modules.GitHub.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("github")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -207,6 +207,11 @@ namespace Trekky.Modules.GitHub.Persistence.Migrations
                         .HasColumnType("character varying(1024)")
                         .HasColumnName("path");
 
+                    b.Property<string>("PreviousPath")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("previous_path");
+
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("uuid")
                         .HasColumnName("project_id");
@@ -257,6 +262,10 @@ namespace Trekky.Modules.GitHub.Persistence.Migrations
 
                     b.HasIndex("LinkId", "Path")
                         .HasDatabaseName("ix_doc_submissions_link_path");
+
+                    b.HasIndex("LinkId", "PreviousPath")
+                        .HasDatabaseName("ix_doc_submissions_link_previous_path")
+                        .HasFilter("previous_path IS NOT NULL");
 
                     b.ToTable("doc_submissions", "github", t =>
                         {

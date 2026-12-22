@@ -35,4 +35,12 @@ internal static class GitHubEventTypes
     /// "pullRequest": 42, "pullRequestUrl": "https://github.com/…", "summary" }</c>.
     /// </summary>
     public const string DocEditSubmitted = "DocEditSubmitted";
+
+    /// <summary>
+    /// Entity: the project. A user submitted a move of a doc as a pull request (TREK-131). Payload: <c>{ "from":
+    /// "guide/setup.md", "path": "guide/install.md", "branch", "pullRequest": 42, "pullRequestUrl", "summary" }</c>.
+    /// </summary>
+    public const string DocMoveSubmitted = "DocMoveSubmitted";
+
+    // DocMoved (TREK-131) is named by its public contract, Application.Contracts.DocMovedEvent, which other modules read.
 }

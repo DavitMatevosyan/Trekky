@@ -148,3 +148,19 @@ export function newDocPath(input: string): string | null {
   if (!path || path.startsWith('/') || path.includes('\\') || !isMarkdown(path)) return null
   return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..') ? path : null
 }
+
+/** Every folder that holds a doc, e.g. `guide` and `guide/advanced`, sorted (TREK-131). */
+export function docFolders(files: readonly { path: string }[]): string[] {
+  const folders = new Set<string>()
+  for (const { path } of files) {
+    const segments = path.split('/')
+    for (let i = 1; i < segments.length; i++) folders.add(segments.slice(0, i).join('/'))
+  }
+  return [...folders].sort()
+}
+
+/** The doc's name in each folder of the docs folder, its root included: where a move can take it (TREK-131). */
+export function moveSuggestions(path: string, folders: readonly string[]): string[] {
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  return ['', ...folders].map((folder) => (folder ? `${folder}/${name}` : name)).filter((suggestion) => suggestion !== path)
+}

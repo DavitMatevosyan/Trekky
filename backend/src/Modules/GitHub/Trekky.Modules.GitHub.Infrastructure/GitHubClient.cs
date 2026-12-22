@@ -426,6 +426,43 @@ internal sealed class GitHubClient(HttpClient http, GitHubApp app, InstallationT
         EnsureSuccess(response);
     }
 
+    public async Task<string> CreateTreeAsync(
+        long installationId, string fullName, string baseTreeSha, IReadOnlyList<GitHubTreeChange> changes,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        using var response = await SendAsInstallationAsync(
+            installationId,
+            $"repos/{GitHubUrls.EscapeSegments(fullName)}/git/trees",
+            cancellationToken,
+            method: HttpMethod.Post,
+            body: new TreeRequest(baseTreeSha, changes.Select(c => new TreeEntryRequest(c.Path, "100644", "blob", c.BlobSha)).ToList()));
+
+        // 422: a path can't be placed, e.g. one of its folders is a file in the base tree.
+        if (response.StatusCode == HttpStatusCode.UnprocessableEntity)
+        {
+            throw new GitHubWriteConflictException("GitHub refused the tree: a path in it can't be placed.");
+        }
+
+        EnsureSuccess(response);
+        var tree = await ReadAsync<ShaResponse>(response, cancellationToken);
+        return tree.Sha is { Length: > 0 } sha ? sha : throw new GitHubUnavailableException("GitHub returned a tree without a SHA.");
+    }
+
+    public async Task<string> CreateCommitAsync(
+        long installationId, string fullName, string message, string treeSha, string parentSha, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsInstallationAsync(
+            installationId,
+            $"repos/{GitHubUrls.EscapeSegments(fullName)}/git/commits",
+            cancellationToken,
+            method: HttpMethod.Post,
+            body: new { message, tree = treeSha, parents = new[] { parentSha } });
+        EnsureSuccess(response);
+        var commit = await ReadAsync<ShaResponse>(response, cancellationToken);
+        return commit.Sha is { Length: > 0 } sha ? sha : throw new GitHubUnavailableException("GitHub returned a commit without a SHA.");
+    }
+
     public async Task<GitHubPullRequest> CreatePullRequestAsync(
         long installationId, string fullName, string head, string baseBranch, string title, string body,
         CancellationToken cancellationToken)
@@ -619,6 +656,16 @@ internal sealed class GitHubClient(HttpClient http, GitHubApp app, InstallationT
             commit.Commit?.Author?.Name ?? string.Empty,
             commit.Commit?.Author?.Date ?? DateTimeOffset.MinValue);
     }
+
+    private sealed record TreeRequest(string BaseTree, IReadOnlyList<TreeEntryRequest> Tree);
+
+    /// <summary>A tree entry to write; <see cref="Sha"/> is sent even when <c>null</c>, which is how GitHub removes a path.</summary>
+    private sealed record TreeEntryRequest(
+        string Path,
+        string Mode,
+        string Type,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)]
+        string? Sha);
 
     private sealed record PullRequestResponse(
         int Number, string? HtmlUrl, string? State, bool Merged, DateTimeOffset? MergedAt, ShaResponse? Head);

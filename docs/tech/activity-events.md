@@ -15,6 +15,9 @@ flowchart LR
 1. A module changes its own tables **and** inserts an outbox row in the same `SaveChanges` transaction. The state change and its event either both commit or neither does.
 2. A background dispatcher reads unprocessed outbox rows in order, writes them to `activity.activity_events`, and marks them processed. It finds pending rows of every organization through the read-only `outbox_dispatch` policy (ADR-0011) and sets `app.org_id` from each row before writing (ADR-0002).
 3. Delivery is **at least once**; consumers deduplicate on `event_id`.
+4. Modules may consume another module's events through an `IActivityEventSink` of their own, reading them only through
+   that module's public contract (ADR-0044). The first is the Links module, which moves a doc's links on `DocMoved`
+   (TREK-131).
 
 History may lag a change by up to the dispatcher interval (target: under 1 second).
 
@@ -97,6 +100,9 @@ Indexes: `(org_id, entity_id, event_id desc)` for item history, `(org_id, projec
 | `DocEditSubmitted` | GitHub (TREK-76) | A draft is submitted as a pull request (the draft is then gone) | as `DocDraftSaved`, plus `"branch"`, `"pullRequest": 42`, `"pullRequestUrl"` and `"summary"` |
 | `WorkItemDocLinked` | Links (TREK-78) | A doc of the item's project is linked to a work item (entity = the work item) | `{ "linkId": "…", "path": "guide/setup.md", "title": "Setup", "url": "https://github.com/…" }` — title and URL as they were then |
 | `WorkItemDocUnlinked` | Links (TREK-78) | A doc link is removed from a work item (entity = the work item) | `{ "linkId": "…", "path": "guide/setup.md" }` |
+| `DocMoveSubmitted` | GitHub (TREK-131) | A user submits a rename or move of a doc as a pull request (entity = the project) | `{ "from": "guide/setup.md", "path": "start/install.md", "branch", "pullRequest": 42, "pullRequestUrl", "summary" }` |
+| `DocMoved` | GitHub (TREK-131) | Trekky reads a move's pull request back from GitHub and finds it merged, the first time only (entity = the project, actor `system`) | `{ "submissionId": "…", "from": "guide/setup.md", "to": "start/install.md", "url": "https://github.com/…/start/install.md", "pullRequest": 42, "pullRequestUrl" }` — public contract `DocMovedEvent` |
+| `WorkItemDocLinkMoved` | Links (TREK-131) | On `DocMoved`, a link to the old path follows the doc (entity = the work item, actor `system`) | `{ "linkId": "…", "from": "…", "to": "…", "pullRequest": 42, "pullRequestUrl" }`, plus `"merged": true` when the item already linked the new path and this link was removed into that one |
 
 | `InviteSent` | Identity (TREK-47) | An invite is created or resent (entity = the invite, no key, no project) | `{ "email": "grace@example.com", "role": "viewer" }`, plus `"resent": true \| false` and `"expiresAt"` — never the link's token or its hash |
 | `InviteRevoked` | Identity (TREK-47) | An open invite is withdrawn | `{ "email": "…", "role": "…" }` |

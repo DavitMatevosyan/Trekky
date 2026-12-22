@@ -12,8 +12,14 @@ export interface ProblemDetails {
   allowedTransitions?: string[]
   /** Doc drafts (409): you already have a draft of this doc (TREK-76). */
   draftId?: string
-  /** Doc submit (409): `docChanged` when the doc changed on GitHub, `branchMissing` when the docs branch is gone. */
+  /**
+   * Doc submit and move (409): `docChanged` when the doc changed on GitHub, `branchMissing` when the docs branch is
+   * gone, `submitting` while another request submits it (or moves the same doc); a move also `targetExists` when the new path is taken and
+   * `moveOpen` when it already waits (TREK-131).
+   */
   reason?: string
+  /** Doc move (409, `moveOpen`): the open pull request of the same move. */
+  pullRequest?: { number: number | string; htmlUrl: string }
   /** Doc submit (409, `docChanged`): the doc's version on GitHub now; `null` when it was deleted. */
   currentBlobSha?: string | null
   /** Doc submit (409, `docChanged`): that version's text; `null` when it was deleted. */

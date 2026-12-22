@@ -22,7 +22,13 @@ internal interface IDocEditService
     Task<SubmitResult> SubmitAsync(
         Guid projectId, Guid draftId, SubmitDocDraftRequest request, Guid userId, CancellationToken cancellationToken);
 
-    /// <summary>The pull requests submitted for <paramref name="path"/>, their state read again from GitHub when stale.</summary>
+    /// <summary>
+    /// Moves a doc to another path in the docs folder through a pull request with that one change (TREK-131). The
+    /// result's pull request, or on <see cref="DocEditOutcome.Conflict"/> the doc's current blob SHA (<c>null</c> when gone).
+    /// </summary>
+    Task<SubmitResult> MoveAsync(Guid projectId, MoveDocRequest request, Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>The pull requests submitted for <paramref name="path"/> (edits of it, and moves from or to it), their state read again from GitHub when stale.</summary>
     Task<(DocEditOutcome Outcome, DocPullRequestList? List)> ListPullRequestsAsync(
         Guid projectId, string path, CancellationToken cancellationToken);
 }

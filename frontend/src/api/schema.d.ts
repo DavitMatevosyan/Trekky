@@ -739,6 +739,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/docs/moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rename or move a doc inside the docs folder as a pull request
+         * @description Creates the branch docs/<slug>-<short id> with one commit, made as the Trekky app with you as co-author, that adds the doc at newPath and deletes it at path, and opens a pull request with the summary. baseBlobSha is the doc's ETag when it was opened. 409 with reason docChanged and currentBlobSha (null when deleted) when the doc changed on GitHub since; targetExists when something is at newPath; branchMissing; moveOpen with pullRequest when the same move already waits in an open pull request. Once Trekky sees the pull request merged, links to the doc follow it to newPath.
+         */
+        post: operations["MoveDoc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{projectId}/docs/pull-requests": {
         parameters: {
             query?: never;
@@ -993,6 +1013,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             path: string;
+            previousPath: null | string;
             /** Format: int32 */
             number: number | string;
             htmlUrl: string;
@@ -1185,6 +1206,12 @@ export interface components {
         };
         MemberList: {
             items: components["schemas"]["Member"][];
+        };
+        MoveDocRequest: {
+            path: null | string;
+            newPath: null | string;
+            baseBlobSha: null | string;
+            summary: null | string;
         };
         MoveWorkItemRequest: {
             status: null | string;
@@ -4306,6 +4333,95 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    MoveDoc: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveDocRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocPullRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

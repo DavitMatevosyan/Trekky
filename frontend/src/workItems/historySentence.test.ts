@@ -48,6 +48,13 @@ describe('historySentence', () => {
     expect(historySentence({ eventType: 'WorkItemDocLinked', schemaVersion: 1, payload: { linkId: 'l1' } })).toBe('made a change')
   })
 
+  it('says a link followed its doc to a new path (TREK-131)', () => {
+    expect(
+      historySentence({ eventType: 'WorkItemDocLinkMoved', schemaVersion: 1, payload: { linkId: 'l1', from: 'guide/setup.md', to: 'start/install.md', pullRequest: 7 } }),
+    ).toBe('followed the doc guide/setup.md to start/install.md')
+    expect(historySentence({ eventType: 'WorkItemDocLinkMoved', schemaVersion: 1, payload: { linkId: 'l1', from: 'a.md' } })).toBe('made a change')
+  })
+
   it('says who an item was assigned to, unassigned from, or moved between', () => {
     const davit = { id: 'u1', displayName: 'Davit' }
     const ada = { id: 'u2', displayName: 'Ada' }

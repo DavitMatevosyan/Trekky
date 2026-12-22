@@ -11,7 +11,7 @@ namespace Trekky.Api.Tests;
 /// conflict check on the doc's blob SHA and the pull request's state read back from GitHub (ADR-0035).
 /// </summary>
 [Collection(ApiCollection.Name)]
-public sealed class DocEditEndpointsTests(TrekkyApiFactory factory)
+public sealed partial class DocEditEndpointsTests(TrekkyApiFactory factory)
 {
     private const string Setup = "# Setting up\n\nRun Docker Compose.\n";
 

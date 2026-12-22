@@ -1,6 +1,8 @@
 namespace Trekky.Modules.GitHub.Application.Contracts;
 
-/// <summary>A doc edit submitted as a pull request, with its state as last read from GitHub (TREK-76).</summary>
+/// <summary>A doc edit or move submitted as a pull request, with its state as last read from GitHub (TREK-76, TREK-131).</summary>
+/// <param name="Path">The doc's path; for a move, the path it moves to.</param>
+/// <param name="PreviousPath">For a move, the path it moves from; <c>null</c> for an edit.</param>
 /// <param name="Status">
 /// <c>open</c>, <c>checksRunning</c>, <c>checksFailed</c>, <c>changesRequested</c>, <c>approved</c>, <c>merged</c> or
 /// <c>closed</c>.
@@ -12,6 +14,7 @@ namespace Trekky.Modules.GitHub.Application.Contracts;
 public sealed record DocPullRequest(
     Guid Id,
     string Path,
+    string? PreviousPath,
     int Number,
     string HtmlUrl,
     string Branch,

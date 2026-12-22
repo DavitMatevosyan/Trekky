@@ -314,6 +314,161 @@ public sealed class DocLinkEndpointsTests(TrekkyApiFactory factory)
         Assert.Equal(0L, (long)(await command.ExecuteScalarAsync())!);
     }
 
+    [Fact]
+    public async Task Links_follow_a_doc_moved_through_Trekky_once_its_pull_request_is_seen_merged()
+    {
+        using var owner = await AuthFlow.SignedUpUserAsync(factory);
+        var docs = await LinkedDocsAsync(owner);
+        var first = await CreateItemAsync(owner, docs.ProjectId, "Write the setup guide");
+        var second = await CreateItemAsync(owner, docs.ProjectId, "Review the setup guide");
+        var firstLink = await LinkedAsync(owner, first.Id, "guide/setup.md");
+        await LinkedAsync(owner, second.Id, "guide/setup.md");
+        var alreadyThere = await LinkedAsync(owner, second.Id, "guide/deploy.md");
+        await WaitForEventAsync(owner, second.Id, "WorkItemDocLinked");
+
+        // TREK-131: move setup.md onto a path the second item links already (deploy.md is moved away first so it is free).
+        GitHub.CommitFiles(docs.Repository, "dev", "Drop deploy", new Dictionary<string, string?> { ["docs/guide/deploy.md"] = null });
+        var move = await SendAsync(owner, HttpMethod.Post, $"/api/v1/projects/{docs.ProjectId}/docs/moves", JsonContent.Create(new
+        {
+            path = "guide/setup.md",
+            newPath = "guide/deploy.md",
+            baseBlobSha = FakeGitHub.BlobSha("# Setting up\n\nRun Docker Compose.\n"u8.ToArray()),
+            summary = "Setup is part of deploying now",
+        }));
+        Assert.True(move.StatusCode == HttpStatusCode.Created, await move.Content.ReadAsStringAsync());
+        var pull = Assert.Single(GitHub.PullRequests(docs.Repository));
+
+        // Until the merge is seen, the links stay where they were.
+        await AgeStatusesAsync(docs.ProjectId);
+        await GetAsync<JsonElement>(owner, PullRequestsPath(docs.ProjectId, "guide/setup.md"));
+        Assert.Equal(["guide/setup.md"], (await GetAsync<DocLinkListBody>(owner, $"/api/v1/work-items/{first.Id}/doc-links")).Items.Select(l => l.Path));
+
+        // Merged on GitHub; Trekky sees it when the doc's pull requests are read again, here from the old path.
+        pull.State = "closed";
+        pull.Merged = true;
+        GitHub.CommitFiles(docs.Repository, "dev", "Merge", new Dictionary<string, string?>
+        {
+            ["docs/guide/setup.md"] = null,
+            ["docs/guide/deploy.md"] = "# Setting up\n\nRun Docker Compose.\n",
+        });
+        await AgeStatusesAsync(docs.ProjectId);
+        await GetAsync<JsonElement>(owner, PullRequestsPath(docs.ProjectId, "guide/setup.md"));
+
+        var moved = await WaitForEventAsync(owner, first.Id, "WorkItemDocLinkMoved");
+        var payload = moved.GetProperty("payload");
+        Assert.Equal(firstLink.Id, payload.GetProperty("linkId").GetGuid());
+        Assert.Equal("guide/setup.md", payload.GetProperty("from").GetString());
+        Assert.Equal("guide/deploy.md", payload.GetProperty("to").GetString());
+        Assert.Equal(pull.Number, payload.GetProperty("pullRequest").GetInt32());
+        Assert.False(payload.TryGetProperty("merged", out _));
+        Assert.Equal("system", moved.GetProperty("actor").GetProperty("type").GetString());
+
+        // The first item's link points at the new path with the same id; the second item keeps its one link there.
+        var firstLinks = (await GetAsync<DocLinkListBody>(owner, $"/api/v1/work-items/{first.Id}/doc-links")).Items;
+        var followed = Assert.Single(firstLinks);
+        Assert.Equal((firstLink.Id, "guide/deploy.md"), (followed.Id, followed.Path));
+        Assert.Equal($"https://github.com/{docs.Repository}/blob/dev/docs/guide/deploy.md", followed.HtmlUrl);
+        var mergedEvent = await WaitForEventAsync(owner, second.Id, "WorkItemDocLinkMoved");
+        Assert.True(mergedEvent.GetProperty("payload").GetProperty("merged").GetBoolean());
+        var secondLinks = (await GetAsync<DocLinkListBody>(owner, $"/api/v1/work-items/{second.Id}/doc-links")).Items;
+        Assert.Equal([(alreadyThere.Id, "guide/deploy.md")], secondLinks.Select(l => (l.Id, l.Path)));
+        Assert.Empty((await GetAsync<LinkedWorkItemListBody>(owner, DocItemsPath(docs.ProjectId, "guide/setup.md"))).Items);
+        Assert.Equal(2, (await GetAsync<LinkedWorkItemListBody>(owner, DocItemsPath(docs.ProjectId, "guide/deploy.md"))).Items.Count);
+
+        // Delivered again (at least once): nothing changes and no second event is written.
+        await RedeliverAsync(docs.ProjectId, "DocMoved");
+        Assert.Equal(firstLinks, (await GetAsync<DocLinkListBody>(owner, $"/api/v1/work-items/{first.Id}/doc-links")).Items);
+        var history = await GetAsync<JsonElement>(owner, $"/api/v1/work-items/{first.Id}/history");
+        Assert.Single(history.GetProperty("items").EnumerateArray(), e => e.GetProperty("eventType").GetString() == "WorkItemDocLinkMoved");
+    }
+
+    [Fact]
+    public async Task Links_follow_a_chain_of_moves_to_the_last_path()
+    {
+        using var owner = await AuthFlow.SignedUpUserAsync(factory);
+        var docs = await LinkedDocsAsync(owner);
+        var item = await CreateItemAsync(owner, docs.ProjectId, "Write the setup guide");
+        var link = await LinkedAsync(owner, item.Id, "guide/setup.md");
+        const string text = "# Setting up\n\nRun Docker Compose.\n";
+        var sha = FakeGitHub.BlobSha(System.Text.Encoding.UTF8.GetBytes(text));
+
+        async Task<FakeGitHub.FakePullRequest> MoveAndMergeAsync(string from, string to)
+        {
+            var move = await SendAsync(owner, HttpMethod.Post, $"/api/v1/projects/{docs.ProjectId}/docs/moves",
+                JsonContent.Create(new { path = from, newPath = to, baseBlobSha = sha, summary = $"Move to {to}" }));
+            Assert.True(move.StatusCode == HttpStatusCode.Created, await move.Content.ReadAsStringAsync());
+            var pull = GitHub.PullRequests(docs.Repository)[^1];
+            pull.State = "closed";
+            pull.Merged = true;
+            GitHub.CommitFiles(docs.Repository, "dev", $"Merge #{pull.Number}", new Dictionary<string, string?>
+            {
+                [$"docs/{from}"] = null,
+                [$"docs/{to}"] = text,
+            });
+            return pull;
+        }
+
+        // TREK-131: A → B is merged but not yet read back (its state is fresh) when B → C is submitted.
+        await MoveAndMergeAsync("guide/setup.md", "guide/install.md");
+        await MoveAndMergeAsync("guide/install.md", "guide/final.md");
+
+        // B → C is read back merged from its new page; A → B was recorded before B → C was submitted.
+        await AgeStatusesAsync(docs.ProjectId);
+        await GetAsync<JsonElement>(owner, PullRequestsPath(docs.ProjectId, "guide/final.md"));
+
+        DocLinkBody? current = null;
+        for (var attempt = 0; attempt < 50 && current?.Path != "guide/final.md"; attempt++)
+        {
+            await Task.Delay(200);
+            current = Assert.Single((await GetAsync<DocLinkListBody>(owner, $"/api/v1/work-items/{item.Id}/doc-links")).Items);
+        }
+
+        Assert.Equal((link.Id, "guide/final.md"), (current!.Id, current.Path));
+    }
+
+    /// <summary>Marks the project's processed <paramref name="eventType"/> in the github outbox pending again, and waits until it is delivered.</summary>
+    private async Task RedeliverAsync(Guid projectId, string eventType)
+    {
+        await using var connection = new NpgsqlConnection(factory.SuperuserConnectionString);
+        await connection.OpenAsync();
+        await using (var reset = new NpgsqlCommand(
+            "UPDATE github.outbox SET processed_at = NULL WHERE event_type = @type AND envelope ->> 'projectId' = @project", connection))
+        {
+            reset.Parameters.AddWithValue("type", eventType);
+            reset.Parameters.AddWithValue("project", projectId.ToString());
+            Assert.Equal(1, await reset.ExecuteNonQueryAsync());
+        }
+
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            await using var pending = new NpgsqlCommand(
+                "SELECT count(*) FROM github.outbox WHERE processed_at IS NULL AND envelope ->> 'projectId' = @project", connection);
+            pending.Parameters.AddWithValue("project", projectId.ToString());
+            if ((long)(await pending.ExecuteScalarAsync())! == 0)
+            {
+                return;
+            }
+
+            await Task.Delay(200);
+        }
+
+        throw new TimeoutException($"{eventType} was not delivered again within 10 seconds.");
+    }
+
+    /// <summary>Marks the project's pull request states as read long ago, so the next list reads them from GitHub.</summary>
+    private async Task AgeStatusesAsync(Guid projectId)
+    {
+        await using var connection = new NpgsqlConnection(factory.SuperuserConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "UPDATE github.doc_submissions SET status_checked_at = now() - interval '1 hour' WHERE project_id = @project", connection);
+        command.Parameters.AddWithValue("project", projectId);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static string PullRequestsPath(Guid projectId, string path)
+        => $"/api/v1/projects/{projectId}/docs/pull-requests?path={Uri.EscapeDataString(path)}";
+
     private async Task<LinkedDocs> LinkedDocsAsync(SignedUpUser owner)
     {
         var repository = $"acme/handbook-{GitHub.NextId()}";

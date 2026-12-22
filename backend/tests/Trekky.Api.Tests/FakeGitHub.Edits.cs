@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -14,7 +15,11 @@ public sealed partial class FakeGitHub
     private readonly ConcurrentDictionary<string, List<FakePullRequest>> _pullRequests = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, bool> _checksDenied = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, bool> _refusedWrites = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, (FakeSnapshot Base, ImmutableSortedDictionary<string, string> Files)> _createdTrees = new(StringComparer.Ordinal);
     private int _nextPullRequest;
+
+    /// <summary>The files changed by the newest commit on <paramref name="branch"/> (TREK-131: a move changes exactly two).</summary>
+    public IReadOnlySet<string>? HeadCommitChanges(string fullName, string branch) => Resolve(fullName, branch)?.Changed;
 
     /// <summary>Runs while GitHub opens a pull request on the repository, before it answers: a test's way to act mid-submit.</summary>
     public ConcurrentDictionary<string, Func<Task>> OnPullRequestOpening { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -137,6 +142,66 @@ public sealed partial class FakeGitHub
 
                 var commit = CommitBytes(fullName, branch, message, new Dictionary<string, byte[]?> { [path] = content }, author: "trekky[bot]");
                 return Results.Json(new { content = new { sha = BlobSha(content) }, commit = new { sha = commit } }, statusCode: current is null ? 201 : 200);
+            });
+        });
+
+        // TREK-131: a tree from a base tree with paths set to blobs or removed (sha null), and a commit of it on a parent.
+        app.MapPost("/repos/{owner}/{name}/git/trees", async (HttpRequest request, string owner, string name) =>
+        {
+            using var body = await JsonDocument.ParseAsync(request.Body);
+            var root = body.RootElement;
+            var baseTree = root.GetProperty("base_tree").GetString() ?? string.Empty;
+            var entries = root.GetProperty("tree").EnumerateArray()
+                .Select(e => (Path: e.GetProperty("path").GetString() ?? string.Empty, Sha: e.GetProperty("sha").GetString()))
+                .ToList();
+            return AsContentReader(request, owner, name, () =>
+            {
+                if (!_trees.TryGetValue(baseTree, out var tree) || tree.Folder.Length != 0
+                    || entries.Any(e => e.Sha is not null && !_blobs.ContainsKey(e.Sha)))
+                {
+                    return Results.Json(new { message = "Invalid tree info" }, statusCode: 422);
+                }
+
+                var files = tree.Snapshot.Files;
+                foreach (var (path, sha) in entries)
+                {
+                    files = sha is null ? files.Remove(path) : files.SetItem(path, sha);
+                }
+
+                // As on GitHub: a path can't go under a file.
+                if (files.Keys.Any(path => Ancestors(path).Any(files.ContainsKey)))
+                {
+                    return Results.Json(new { message = "GitRPC::BadObjectState" }, statusCode: 422);
+                }
+
+                var treeSha = Sha1Hex($"created tree {owner}/{name}\n{string.Join('\n', files.Select(f => $"{f.Key} {f.Value}"))}");
+                _createdTrees[treeSha] = (tree.Snapshot, files);
+                return Results.Json(new { sha = treeSha }, statusCode: 201);
+            });
+        });
+
+        app.MapPost("/repos/{owner}/{name}/git/commits", async (HttpRequest request, string owner, string name) =>
+        {
+            using var body = await JsonDocument.ParseAsync(request.Body);
+            var root = body.RootElement;
+            var message = root.GetProperty("message").GetString() ?? string.Empty;
+            var treeSha = root.GetProperty("tree").GetString() ?? string.Empty;
+            var parents = root.GetProperty("parents").EnumerateArray().Select(p => p.GetString() ?? string.Empty).ToList();
+            return AsContentReader(request, owner, name, () =>
+            {
+                var fullName = $"{owner}/{name}";
+                if (!_createdTrees.TryGetValue(treeSha, out var tree) || parents.Count != 1
+                    || Resolve(fullName, parents[0]) is not { } parent)
+                {
+                    return Results.Json(new { message = "Invalid request" }, statusCode: 422);
+                }
+
+                var changed = parent.Files.Keys.Union(tree.Files.Keys)
+                    .Where(path => parent.Files.GetValueOrDefault(path) != tree.Files.GetValueOrDefault(path))
+                    .ToImmutableHashSet();
+                var commitSha = Sha1Hex($"commit {Interlocked.Increment(ref _commitCounter)} {fullName} {treeSha}");
+                _snapshots[commitSha] = new FakeSnapshot(fullName, commitSha, message, "trekky[bot]", DateTimeOffset.UtcNow, tree.Files, changed);
+                return Results.Json(new { sha = commitSha }, statusCode: 201);
             });
         });
 
