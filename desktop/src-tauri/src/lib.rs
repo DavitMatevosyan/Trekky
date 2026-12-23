@@ -176,6 +176,14 @@ pub fn run() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("Trekky could not start");
+        .build(tauri::generate_context!())
+        .expect("Trekky could not start")
+        .run(|app, event| {
+            // Closing the app mid-turn would leave that turn's token on disk until the next start (ADR-0045).
+            if let tauri::RunEvent::Exit = event {
+                if let Some(assistant) = app.try_state::<assistant::Assistant>() {
+                    assistant.shut_down();
+                }
+            }
+        });
 }

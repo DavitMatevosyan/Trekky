@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.WebUtilities;
+using Npgsql;
 
 namespace Trekky.Api.Tests;
 
@@ -97,6 +98,27 @@ internal static class AuthFlow
             ["refresh_token"] = refreshToken,
         }));
 
+    /// <summary>Exchanges an access token for an assistant token (TREK-64, ADR-0045); returns the raw response.</summary>
+    public static Task<HttpResponseMessage> ExchangeForAssistantAsync(
+        HttpClient client, string subjectToken, OAuthClient? oauthClient = null, string subjectTokenType = "urn:ietf:params:oauth:token-type:access_token")
+        => client.PostAsync(new Uri("/connect/token", UriKind.Relative), new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "urn:ietf:params:oauth:grant-type:token-exchange",
+            ["client_id"] = (oauthClient ?? Desktop).ClientId,
+            ["subject_token"] = subjectToken,
+            ["subject_token_type"] = subjectTokenType,
+        }));
+
+    /// <summary>An assistant token for the desktop app's <paramref name="desktopAccessToken"/>.</summary>
+    public static async Task<string> AssistantTokenAsync(HttpClient client, string desktopAccessToken)
+    {
+        var response = await ExchangeForAssistantAsync(client, desktopAccessToken);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(body.TryGetProperty("refresh_token", out _));
+        return body.GetProperty("access_token").GetString()!;
+    }
+
     public static HttpRequestMessage WithBearer(HttpMethod method, string path, string accessToken)
     {
         var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
@@ -112,6 +134,34 @@ internal static class AuthFlow
         var signUp = await SignUpAsync(client, email, organizationName);
         Assert.Equal(HttpStatusCode.Created, signUp.StatusCode);
         return new SignedUpUser(client, email, SessionCookie(signUp), await GetTokensAsync(client));
+    }
+
+    /// <summary>
+    /// A new user moved into <paramref name="owner"/>'s organization with <paramref name="role"/> (as a superuser, no
+    /// invite), then signed in again so their web tokens carry the new organization and role.
+    /// </summary>
+    public static async Task<SignedUpUser> JoinAsync(TrekkyApiFactory factory, SignedUpUser owner, string role)
+    {
+        var user = await SignedUpUserAsync(factory, "Left behind");
+        var userId = (await MeAsync(user)).User.Id;
+        var orgId = (await MeAsync(owner)).Organization.Id;
+        await using var connection = new NpgsqlConnection(factory.SuperuserConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "UPDATE identity.memberships SET org_id = @org, role = @role WHERE user_id = @user", connection);
+        command.Parameters.AddWithValue("org", orgId);
+        command.Parameters.AddWithValue("role", role);
+        command.Parameters.AddWithValue("user", userId);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+        return user with { Tokens = await GetTokensAsync(user.Client) };
+    }
+
+    private static async Task<MeBody> MeAsync(SignedUpUser user)
+    {
+        using var request = WithBearer(HttpMethod.Get, "/api/v1/me", user.Tokens.AccessToken);
+        var response = await user.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<MeBody>())!;
     }
 
     /// <summary>The <c>trekky.session=...</c> pair from a response's Set-Cookie header.</summary>

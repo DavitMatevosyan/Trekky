@@ -36,6 +36,8 @@ internal static class DocEditEndpoints
     {
         var docs = endpoints.MapGroup("/projects/{projectId:guid}/docs")
             .WithTags("Docs")
+            // Edits open pull requests on GitHub, and the assistant has no tool for them (ADR-0045).
+            .RefuseAssistantToken()
             .AddEndpointFilter(GitHubUnavailableFilter.InvokeAsync)
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 

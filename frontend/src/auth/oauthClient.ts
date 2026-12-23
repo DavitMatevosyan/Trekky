@@ -169,6 +169,29 @@ export function refreshTokens(
   return requestTokens(platform, { grant_type: 'refresh_token', refresh_token: refreshToken }, fetchFn, now)
 }
 
+/**
+ * Exchanges the desktop app's access token for an assistant token (TREK-64, ADR-0045): an access token only, for one
+ * turn, marked "via Assistant" and limited to reading and editing work. Never kept: the next turn asks again.
+ */
+export async function exchangeForAssistantToken(
+  accessToken: string,
+  platform: Pick<Platform, 'apiBaseUrl' | 'clientId'>,
+  fetchFn: typeof fetch = fetch,
+  now: () => number = Date.now,
+): Promise<string> {
+  const tokens = await requestTokens(
+    platform,
+    {
+      grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+      subject_token: accessToken,
+      subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+    },
+    fetchFn,
+    now,
+  )
+  return tokens.accessToken
+}
+
 async function requestTokens(
   { apiBaseUrl, clientId }: Pick<Platform, 'apiBaseUrl' | 'clientId'>,
   form: Record<string, string>,

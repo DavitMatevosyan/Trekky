@@ -64,8 +64,20 @@ public sealed class ActivityEventMapperTests
         Assert.Equal("WorkItemStatusChanged", entry.EventType);
         Assert.Equal(1, entry.SchemaVersion);
         Assert.Equal(occurredAt, entry.OccurredAt);
-        Assert.Equal(new("user", user, "Davit"), entry.Actor);
+        Assert.Equal(new("user", user, "Davit", null), entry.Actor);
         Assert.Equal(new("work_item", item, "TRK-42"), entry.Entity);
         Assert.Equal("in_review", entry.Payload.GetProperty("to").GetString());
+    }
+
+    [Fact]
+    public void What_the_user_acted_through_is_kept_from_envelope_to_history()
+    {
+        var user = Guid.CreateVersion7();
+        var row = ActivityEventMapper.FromEnvelope(ActivityEnvelope.Create(
+            "WorkItemCreated", DateTimeOffset.UtcNow, Guid.CreateVersion7(), new EventActor("user", user, "assistant"),
+            new EventEntity("work_item", Guid.CreateVersion7(), "TRK-43"), Guid.CreateVersion7(), new JsonObject()));
+
+        Assert.Equal("assistant", row.ActorVia);
+        Assert.Equal(new("user", user, "Davit", "assistant"), ActivityEventMapper.ToHistoryEvent(row, "Davit").Actor);
     }
 }

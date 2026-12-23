@@ -42,6 +42,19 @@ public sealed class OutboxMessage
         };
     }
 
+    /// <summary>
+    /// Adds what <paramref name="userId"/> acted through to the event, if that user caused it and it names nothing yet
+    /// (ADR-0045). Only for a row that is not saved yet.
+    /// </summary>
+    internal void StampVia(Guid userId, string via)
+    {
+        var envelope = Deserialize(Envelope);
+        if (envelope.Actor is { Type: EventActor.UserType, Via: null } user && user.Id == userId)
+        {
+            Envelope = JsonSerializer.Serialize(envelope with { Actor = user with { Via = via } }, JsonOptions);
+        }
+    }
+
     internal static ActivityEnvelope Deserialize(string envelope)
         => JsonSerializer.Deserialize<ActivityEnvelope>(envelope, JsonOptions)
            ?? throw new InvalidOperationException("An outbox row has an empty envelope.");

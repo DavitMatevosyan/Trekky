@@ -12,6 +12,7 @@ using Trekky.Modules.Identity.Application.Invites;
 using Trekky.Modules.Identity.Application.Members;
 using Trekky.Modules.Identity.Domain;
 using Trekky.Modules.Identity.Persistence;
+using Trekky.SharedKernel;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Trekky.Modules.Identity.Infrastructure;
@@ -45,7 +46,9 @@ internal static class IdentityServiceCollectionExtensions
         services.AddAuthorizationBuilder()
             .AddPolicy(AuthorizationPolicies.BearerOrSessionCookie, policy => policy
                 .AddAuthenticationSchemes(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme, IdentityConstants.ApplicationScheme)
-                .RequireAuthenticatedUser());
+                .RequireAuthenticatedUser()
+                // The assistant must not sign the user out (ADR-0045).
+                .RequireNoAssistantToken());
 
         // Check the security stamp on every cookie read instead of every 30 minutes, so a cookie copied before
         // a logout stops working at once everywhere it is accepted. Cheap: only authorize and logout read it.
@@ -105,10 +108,12 @@ internal static class IdentityServiceCollectionExtensions
                     .SetRevocationEndpointUris("connect/revoke");
 
                 // Client credentials only for bots' clients (TREK-49): the web and desktop clients lack the permission.
+                // Token exchange only for the desktop client: its assistant's per-turn token (TREK-64, ADR-0045).
                 server
                     .AllowAuthorizationCodeFlow()
                     .AllowRefreshTokenFlow()
                     .AllowClientCredentialsFlow()
+                    .AllowTokenExchangeFlow()
                     .RequireProofKeyForCodeExchange();
 
                 server.RegisterScopes(Scopes.Email, Scopes.Profile, Scopes.OfflineAccess);

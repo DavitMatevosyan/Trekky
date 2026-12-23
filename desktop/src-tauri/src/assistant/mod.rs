@@ -10,7 +10,7 @@ mod stream_json;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
@@ -19,8 +19,8 @@ use tauri::{AppHandle, Manager, State};
 
 use claude_code::{ClaudeCode, Program};
 use provider::{
-    AgentEvent, AgentProvider, AgentStatus, RunningTurn, SessionId, TurnRecord, TurnRequest,
-    TurnSink,
+    AgentEvent, AgentProvider, AgentStatus, RunningTurn, SessionId, TrekkyToken, TurnRecord,
+    TurnRequest, TurnSink,
 };
 
 type Turns = Arc<Mutex<HashMap<u64, Box<dyn RunningTurn>>>>;
@@ -34,6 +34,8 @@ pub struct Runner {
     provider: Arc<dyn AgentProvider>,
     turns: Turns,
     next_turn: AtomicU64,
+    /// Set by `shut_down`: no turn starts after it, so none writes a token the cleanup has already missed.
+    closing: AtomicBool,
     turn_log: PathBuf,
 }
 
@@ -43,6 +45,7 @@ impl Runner {
             provider,
             turns: Arc::default(),
             next_turn: AtomicU64::new(1),
+            closing: AtomicBool::new(false),
             turn_log,
         }
     }
@@ -52,14 +55,20 @@ impl Runner {
         &self,
         prompt: String,
         session_id: Option<String>,
+        trekky_token: String,
         deliver: Deliver,
     ) -> Result<u64, String> {
         let session_id = match session_id {
             Some(id) => Some(SessionId::parse(&id).ok_or_else(|| "invalid_session".to_owned())?),
             None => None,
         };
+        let trekky_token =
+            TrekkyToken::parse(&trekky_token).ok_or_else(|| "invalid_token".to_owned())?;
         // Held while starting, so a turn that ends at once is removed only after it was added.
         let mut turns = self.turns.lock().map_err(|_| "busy".to_owned())?;
+        if self.closing.load(Ordering::SeqCst) {
+            return Err("closing".to_owned());
+        }
         // One at a time: turns share the files in the assistant folder, and the page shows one.
         if !turns.is_empty() {
             return Err("busy".to_owned());
@@ -73,7 +82,14 @@ impl Runner {
         });
         let turn = self
             .provider
-            .start(TurnRequest { prompt, session_id }, sink)
+            .start(
+                TurnRequest {
+                    prompt,
+                    session_id,
+                    trekky_token,
+                },
+                sink,
+            )
             .map_err(|error| error.code().to_owned())?;
         turns.insert(turn_id, turn);
         Ok(turn_id)
@@ -92,6 +108,24 @@ impl Runner {
         if let Ok(turns) = self.turns.lock() {
             turns.values().for_each(|turn| turn.stop());
         }
+    }
+
+    /// The app is closing: stops every turn and removes what they left behind (ADR-0045: the turn's token).
+    pub fn shut_down(&self) {
+        // Under the turns lock, so a turn starting right now either finishes starting first (and is stopped here) or
+        // sees the flag.
+        let turns = self.turns.lock();
+        self.closing.store(true, Ordering::SeqCst);
+        if let Ok(turns) = turns {
+            turns.values().for_each(|turn| turn.stop());
+        }
+        self.provider.shut_down();
+    }
+
+    /// The app did not close after all (an update failed to install): turns may start again.
+    pub fn resume(&self) {
+        let _turns = self.turns.lock();
+        self.closing.store(false, Ordering::SeqCst);
     }
 }
 
@@ -177,20 +211,24 @@ pub async fn assistant_open_sign_in(assistant: State<'_, Assistant>) -> Result<(
 }
 
 /// Starts a turn: `prompt` goes to the agent's standard input, `session_id` (a UUID from an earlier `started` event)
-/// continues that conversation. Events arrive on `on_event`; returns the turn's id for `assistant_stop_turn`. Starting
-/// a process can take a moment, so off the main thread.
+/// continues that conversation, and `trekky_token` (the signed-in user's assistant token for this turn, ADR-0045) is
+/// what the Trekky tools act with. Events arrive on `on_event`; returns the turn's id for `assistant_stop_turn`.
+/// Starting a process can take a moment, so off the main thread.
 #[tauri::command]
 pub async fn assistant_start_turn(
     assistant: State<'_, Assistant>,
     prompt: String,
     session_id: Option<String>,
+    trekky_token: String,
     on_event: Channel<AgentEvent>,
 ) -> Result<u64, String> {
     let runner = Arc::clone(&assistant);
     let deliver: Deliver = Box::new(move |event| on_event.send(event).is_ok());
-    tauri::async_runtime::spawn_blocking(move || runner.start_turn(prompt, session_id, deliver))
-        .await
-        .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        runner.start_turn(prompt, session_id, trekky_token, deliver)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Stops a running turn and everything it started; its last event is an `error` with code `stopped`. Off the main
@@ -217,6 +255,7 @@ mod tests {
     struct FakeProvider {
         sinks: Mutex<Vec<Arc<dyn TurnSink>>>,
         stopped: Arc<AtomicBool>,
+        shut_down: AtomicBool,
     }
 
     struct FakeTurn(Arc<AtomicBool>);
@@ -242,6 +281,9 @@ mod tests {
         fn open_sign_in(&self) -> Result<(), StartError> {
             Ok(())
         }
+        fn shut_down(&self) {
+            self.shut_down.store(true, Ordering::SeqCst);
+        }
     }
 
     fn runner(name: &str) -> (Arc<FakeProvider>, Runner, PathBuf) {
@@ -251,6 +293,10 @@ mod tests {
         let _ = std::fs::remove_file(&log);
         let runner = Runner::new(provider.clone(), log.clone());
         (provider, runner, log)
+    }
+
+    fn token() -> String {
+        "eyJhbGciOiJSUzI1NiJ9.eyJ2aWEiOiJhc3Npc3RhbnQifQ.c2lnbmF0dXJl".to_owned()
     }
 
     fn listening() -> Deliver {
@@ -269,15 +315,17 @@ mod tests {
     #[test]
     fn one_turn_runs_at_a_time_and_a_finished_turn_is_logged_and_forgotten() {
         let (provider, runner, log) = runner("one");
-        let first = runner.start_turn("Hi".into(), None, listening()).unwrap();
+        let first = runner
+            .start_turn("Hi".into(), None, token(), listening())
+            .unwrap();
         assert_eq!(
-            runner.start_turn("Again".into(), None, listening()),
+            runner.start_turn("Again".into(), None, token(), listening()),
             Err("busy".to_owned())
         );
 
         end(&provider, 0);
         let second = runner
-            .start_turn("Again".into(), None, listening())
+            .start_turn("Again".into(), None, token(), listening())
             .unwrap();
         assert_ne!(first, second);
         assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 1);
@@ -288,16 +336,61 @@ mod tests {
     fn a_session_id_must_be_a_uuid() {
         let (provider, runner, _) = runner("session");
         assert_eq!(
-            runner.start_turn("Hi".into(), Some("--tools default".into()), listening()),
+            runner.start_turn(
+                "Hi".into(),
+                Some("--tools default".into()),
+                token(),
+                listening()
+            ),
             Err("invalid_session".to_owned())
         );
         assert!(provider.sinks.lock().unwrap().is_empty());
     }
 
     #[test]
+    fn a_turn_needs_a_token_shaped_like_a_jwt() {
+        let (provider, runner, _) = runner("token");
+        for bad in ["", "not-a-token", "a.b.c --tools default"] {
+            assert_eq!(
+                runner.start_turn("Hi".into(), None, bad.into(), listening()),
+                Err("invalid_token".to_owned())
+            );
+        }
+        assert!(provider.sinks.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn shutting_down_stops_the_turn_and_no_turn_starts_after_it() {
+        let (provider, runner, _) = runner("shutdown");
+        runner
+            .start_turn("Hi".into(), None, token(), listening())
+            .unwrap();
+
+        runner.shut_down();
+
+        assert!(provider.stopped.load(Ordering::SeqCst));
+        assert!(provider.shut_down.load(Ordering::SeqCst));
+        provider.sinks.lock().unwrap().clear();
+        assert_eq!(
+            runner.start_turn("Again".into(), None, token(), listening()),
+            Err("closing".to_owned())
+        );
+        assert!(provider.sinks.lock().unwrap().is_empty());
+
+        // An update that failed to install: the app stays open, and turns start again.
+        runner.turns.lock().unwrap().clear();
+        runner.resume();
+        assert!(runner
+            .start_turn("Again".into(), None, token(), listening())
+            .is_ok());
+    }
+
+    #[test]
     fn stop_and_stop_all_reach_the_running_turn() {
         let (provider, runner, _) = runner("stop");
-        let id = runner.start_turn("Hi".into(), None, listening()).unwrap();
+        let id = runner
+            .start_turn("Hi".into(), None, token(), listening())
+            .unwrap();
         runner.stop_turn(id + 1);
         assert!(!provider.stopped.load(Ordering::SeqCst));
         runner.stop_turn(id);
@@ -310,7 +403,7 @@ mod tests {
     fn a_turn_nobody_listens_to_is_stopped() {
         let (provider, runner, _) = runner("gone");
         runner
-            .start_turn("Hi".into(), None, Box::new(|_| false))
+            .start_turn("Hi".into(), None, token(), Box::new(|_| false))
             .unwrap();
         let sink = Arc::clone(&provider.sinks.lock().unwrap()[0]);
         sink.event(AgentEvent::Text { delta: "a".into() });

@@ -14,12 +14,17 @@ public static class PersistenceServiceCollectionExtensions
     /// <summary>Migration connection (role <c>trekky_owner</c>, owns schemas and tables).</summary>
     public const string MigrationsConnectionStringName = "TrekkyMigrations";
 
-    /// <summary>Registers the tenant context and the connection interceptor shared by all module DbContexts.</summary>
+    /// <summary>
+    /// Registers the tenant context, the request's actor, and the interceptors shared by all module DbContexts: the
+    /// tenant on every connection, and what the user acted through on every event (ADR-0045).
+    /// </summary>
     public static IServiceCollection AddTrekkyPersistence(this IServiceCollection services)
     {
         services.AddScoped<TenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<TenantConnectionInterceptor>();
+        services.AddScoped<RequestActor>();
+        services.AddScoped<OutboxViaInterceptor>();
         return services;
     }
 
@@ -38,7 +43,9 @@ public static class PersistenceServiceCollectionExtensions
         services.AddDbContext<TContext>((sp, options) =>
         {
             Configure(options, RequiredConnectionString(configuration, AppConnectionStringName), schema);
-            options.AddInterceptors(sp.GetRequiredService<TenantConnectionInterceptor>());
+            options.AddInterceptors(
+                sp.GetRequiredService<TenantConnectionInterceptor>(),
+                sp.GetRequiredService<OutboxViaInterceptor>());
         });
 
         services.AddSingleton(new ModuleDbContextRegistration(

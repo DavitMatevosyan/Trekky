@@ -336,6 +336,76 @@ public sealed class McpServerTests(TrekkyApiFactory factory) : IDisposable
     }
 
     [Fact]
+    public async Task The_assistant_acts_as_the_signed_in_user_and_history_says_via_assistant()
+    {
+        using var owner = await AuthFlow.SignedUpUserAsync(factory);
+        await CreateProjectAsync(owner, "ASST");
+        var desktop = await AuthFlow.GetTokensAsync(owner.Client, AuthFlow.Desktop);
+        var assistant = await AuthFlow.AssistantTokenAsync(owner.Client, desktop.AccessToken);
+        await using var client = await _mcp.ConnectAsync(new("Bearer", assistant));
+
+        var created = await CallAsync(client, "create_work_item", new() { ["projectKey"] = "ASST", ["type"] = "bug", ["title"] = "Found by the assistant" });
+        Assert.Equal(owner.Email, created.GetProperty("createdBy").GetProperty("email").GetString());
+
+        // The workflow answers as it does in the UI: To Do cannot go straight to Done.
+        Assert.StartsWith("Trekky answered 422:",
+            await CallForErrorAsync(client, "change_status", new() { ["key"] = "ASST-1", ["status"] = "done" }), StringComparison.Ordinal);
+
+        var detail = await WaitForAsync(client, "ASST-1", d => d.GetProperty("history").GetProperty("items").GetArrayLength() >= 1);
+        var actor = detail.GetProperty("history").GetProperty("items").EnumerateArray()
+            .Single(e => e.GetProperty("eventType").GetString() == "WorkItemCreated").GetProperty("actor");
+        Assert.Equal("user", actor.GetProperty("type").GetString());
+        Assert.Equal("assistant", actor.GetProperty("via").GetString());
+    }
+
+    [Fact]
+    public async Task A_viewers_assistant_reads_but_its_writes_are_readable_403_tool_errors()
+    {
+        using var owner = await AuthFlow.SignedUpUserAsync(factory);
+        await CreateProjectAsync(owner, "AVW");
+        await using (var member = await _mcp.ConnectAsync(new("Bearer", owner.Tokens.AccessToken)))
+        {
+            await CallAsync(member, "create_work_item", new() { ["projectKey"] = "AVW", ["type"] = "task", ["title"] = "Read me" });
+        }
+
+        using var viewer = await AuthFlow.JoinAsync(factory, owner, "viewer");
+        var desktop = await AuthFlow.GetTokensAsync(viewer.Client, AuthFlow.Desktop);
+        await using var client = await _mcp.ConnectAsync(new("Bearer", await AuthFlow.AssistantTokenAsync(viewer.Client, desktop.AccessToken)));
+
+        Assert.Equal("Read me", (await CallAsync(client, "get_work_item", new() { ["key"] = "AVW-1" })).GetProperty("item").GetProperty("title").GetString());
+        Assert.StartsWith("Trekky answered 403: not allowed.",
+            await CallForErrorAsync(client, "create_work_item", new() { ["projectKey"] = "AVW", ["type"] = "task", ["title"] = "No" }),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_bearer_token_makes_at_most_ten_writes_and_a_bot_is_not_limited()
+    {
+        using var owner = await AuthFlow.SignedUpUserAsync(factory);
+        await CreateProjectAsync(owner, "CAP");
+        var desktop = await AuthFlow.GetTokensAsync(owner.Client, AuthFlow.Desktop);
+        await using var turn = await _mcp.ConnectAsync(new("Bearer", await AuthFlow.AssistantTokenAsync(owner.Client, desktop.AccessToken)));
+
+        for (var i = 1; i <= 10; i++)
+        {
+            await CallAsync(turn, "create_work_item", new() { ["projectKey"] = "CAP", ["type"] = "task", ["title"] = $"Item {i}" });
+        }
+
+        Assert.StartsWith("This turn already tried 10 changes",
+            await CallForErrorAsync(turn, "add_comment", new() { ["key"] = "CAP-1", ["body"] = "One too many" }), StringComparison.Ordinal);
+        // Reads still work, and the next turn's token starts afresh.
+        Assert.Equal("Item 1", (await CallAsync(turn, "get_work_item", new() { ["key"] = "CAP-1" })).GetProperty("item").GetProperty("title").GetString());
+        await using var next = await _mcp.ConnectAsync(new("Bearer", await AuthFlow.AssistantTokenAsync(owner.Client, desktop.AccessToken)));
+        await CallAsync(next, "add_comment", new() { ["key"] = "CAP-1", ["body"] = "Next turn" });
+
+        await using var bot = await ConnectAsync(await CreateBotAsync(owner, "Busy"));
+        for (var i = 1; i <= 11; i++)
+        {
+            await CallAsync(bot, "add_comment", new() { ["key"] = "CAP-2", ["body"] = $"Bot {i}" });
+        }
+    }
+
+    [Fact]
     public async Task After_the_bots_secret_is_rotated_the_old_secret_stops_working_at_once()
     {
         using var owner = await AuthFlow.SignedUpUserAsync(factory);

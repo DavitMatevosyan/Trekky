@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 
 use super::process::{self, ProcessGroup};
 use super::provider::{
-    AgentProvider, AgentStatus, RunningTurn, SessionId, StartError, TurnRequest, TurnSink,
+    AgentProvider, AgentStatus, RunningTurn, SessionId, StartError, TrekkyToken, TurnRequest,
+    TurnSink,
 };
 use super::stream_json::{Exit, StreamParser};
 
@@ -50,14 +51,16 @@ pub type ServerOrigin = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 
 pub struct ClaudeCode {
     program: Program,
-    /// The assistant's own folder in app data: `workspace/` (the agent's working folder), `mcp.json`,
-    /// `system-prompt.md` and the turn log.
+    /// The assistant's own folder in app data: `workspace/` (the agent's working folder), `mcp.json` (only while a
+    /// turn runs: it holds the turn's Trekky token), `system-prompt.md` and the turn log.
     folder: PathBuf,
     server: ServerOrigin,
 }
 
 impl ClaudeCode {
     pub fn new(program: Program, folder: PathBuf, server: ServerOrigin) -> ClaudeCode {
+        // A config left by a turn that never finished (the app was killed) still holds that turn's token.
+        remove_mcp_config(&folder.join(MCP_CONFIG));
         ClaudeCode {
             program,
             folder,
@@ -83,19 +86,24 @@ impl ClaudeCode {
         Ok(workspace)
     }
 
-    /// Writes the files the fixed flags point at: the Trekky MCP server of the chosen server, and the instructions.
-    fn prepare(&self, server: &str) -> Result<TurnFiles, StartError> {
+    /// Writes the files the fixed flags point at: the Trekky MCP server of the chosen server with the turn's token,
+    /// and the instructions.
+    fn prepare(&self, server: &str, token: &TrekkyToken) -> Result<TurnFiles, StartError> {
         let workspace = self.workspace()?;
         let files = TurnFiles {
             workspace,
-            mcp_config: self.folder.join("mcp.json"),
+            mcp_config: self.folder.join(MCP_CONFIG),
             system_prompt: self.folder.join("system-prompt.md"),
         };
         let write = |path: &Path, contents: &str| {
             std::fs::write(path, contents).map_err(|error| StartError::Io(error.to_string()))
         };
-        write(&files.mcp_config, &mcp_config(server))?;
         write(&files.system_prompt, SYSTEM_PROMPT)?;
+        // Last, so a failed write above never leaves the token on disk.
+        if let Err(error) = write(&files.mcp_config, &mcp_config(server, token)) {
+            remove_mcp_config(&files.mcp_config);
+            return Err(error);
+        }
         Ok(files)
     }
 }
@@ -107,15 +115,29 @@ pub struct TurnFiles {
     pub system_prompt: PathBuf,
 }
 
-/// The MCP config: only the Trekky MCP server of the server the app is connected to (ADR-0039: `/mcp` on its origin).
-/// The signed-in user's token is added by TREK-64, never on a command line.
-pub fn mcp_config(server_origin: &str) -> String {
+/// The MCP config's file name in the assistant folder.
+const MCP_CONFIG: &str = "mcp.json";
+
+/// The MCP config: only the Trekky MCP server of the server the app is connected to (ADR-0039: `/mcp` on its origin),
+/// called with the turn's Trekky token as a bearer header (ADR-0045). The token is in this file, in the user's local
+/// app data, for the turn only: never on a command line (other processes can read those) or in the environment
+/// (ADR-0031 passes it on unchanged).
+pub fn mcp_config(server_origin: &str, token: &TrekkyToken) -> String {
     serde_json::json!({
         "mcpServers": {
-            MCP_SERVER: { "type": "http", "url": format!("{server_origin}/mcp") }
+            MCP_SERVER: {
+                "type": "http",
+                "url": format!("{server_origin}/mcp"),
+                "headers": { "Authorization": format!("Bearer {}", token.as_str()) }
+            }
         }
     })
     .to_string()
+}
+
+/// Removes the MCP config and the token in it, once the turn that needed it is over.
+fn remove_mcp_config(path: &Path) {
+    let _ = std::fs::remove_file(path);
 }
 
 /// Every flag of a turn, fixed here (ADR-0031):
@@ -169,6 +191,11 @@ pub fn logged_in(auth_status: &str) -> Option<bool> {
 }
 
 impl AgentProvider for ClaudeCode {
+    /// A turn's reader thread removes its config when the agent exits, but closing the app ends that thread first.
+    fn shut_down(&self) {
+        remove_mcp_config(&self.folder.join(MCP_CONFIG));
+    }
+
     fn detect(&self) -> AgentStatus {
         let Some(program) = self.program() else {
             return AgentStatus::NotInstalled;
@@ -206,10 +233,16 @@ impl AgentProvider for ClaudeCode {
         }
         let program = self.program().ok_or(StartError::NotInstalled)?;
         let server = (self.server)().ok_or(StartError::NoServer)?;
-        let files = self.prepare(&server)?;
+        let files = self.prepare(&server, &request.trekky_token)?;
         let args = turn_args(&files, request.session_id.as_ref());
-        let started = process::start(&program, &args, &files.workspace, prompt.to_owned())
-            .map_err(|error| StartError::Io(error.to_string()))?;
+        let mcp_config = files.mcp_config.clone();
+        let started = match process::start(&program, &args, &files.workspace, prompt.to_owned()) {
+            Ok(started) => started,
+            Err(error) => {
+                remove_mcp_config(&mcp_config);
+                return Err(StartError::Io(error.to_string()));
+            }
+        };
         let turn = ClaudeTurn {
             group: Arc::new(started.group),
             stopped: Arc::new(AtomicBool::new(false)),
@@ -240,6 +273,8 @@ impl AgentProvider for ClaudeCode {
                 line.clear();
             }
             let success = waiter.join().unwrap_or(false);
+            // Before the turn is finished, so the next turn's config is never the one removed.
+            remove_mcp_config(&mcp_config);
             let stderr = stderr.join().unwrap_or_default();
             let exit = if stopped.load(Ordering::SeqCst) {
                 Exit::Stopped
@@ -281,6 +316,13 @@ mod tests {
     use std::sync::{Condvar, Mutex};
 
     const SESSION: &str = "0d5a2c3e-1b2c-4d5e-8f90-123456789abc";
+
+    /// A token's shape; the agent never checks it.
+    const TOKEN: &str = "eyJhbGciOiJSUzI1NiJ9.eyJ2aWEiOiJhc3Npc3RhbnQifQ.c2lnbmF0dXJl";
+
+    fn token() -> TrekkyToken {
+        TrekkyToken::parse(TOKEN).unwrap()
+    }
 
     fn files() -> TurnFiles {
         TurnFiles {
@@ -332,12 +374,16 @@ mod tests {
     }
 
     #[test]
-    fn the_mcp_config_names_only_the_servers_mcp_endpoint() {
+    fn the_mcp_config_names_only_the_servers_mcp_endpoint_with_the_turns_token() {
         let config: serde_json::Value =
-            serde_json::from_str(&mcp_config("https://trekky.example.com")).unwrap();
+            serde_json::from_str(&mcp_config("https://trekky.example.com", &token())).unwrap();
         assert_eq!(
             config,
-            serde_json::json!({ "mcpServers": { "trekky": { "type": "http", "url": "https://trekky.example.com/mcp" } } })
+            serde_json::json!({ "mcpServers": { "trekky": {
+                "type": "http",
+                "url": "https://trekky.example.com/mcp",
+                "headers": { "Authorization": format!("Bearer {TOKEN}") }
+            } } })
         );
     }
 
@@ -432,6 +478,7 @@ mod tests {
         TurnRequest {
             prompt: prompt.to_owned(),
             session_id: session.and_then(SessionId::parse),
+            trekky_token: token(),
         }
     }
 
@@ -442,6 +489,7 @@ mod tests {
             &[
                 "@echo off",
                 r#"echo %*> "%~dp0args.txt""#,
+                r#"copy /y "%~dp0assistant\mcp.json" "%~dp0seen-mcp.json" >nul"#,
                 r#"findstr "^" > "%~dp0stdin.txt""#,
                 r#"type "%~dp0reply.jsonl""#,
             ],
@@ -475,8 +523,12 @@ mod tests {
             "{args}"
         );
         assert!(!args.contains("Create a bug"), "{args}");
-        let config = std::fs::read_to_string(fake.dir.join("assistant").join("mcp.json")).unwrap();
-        assert!(config.contains("https://trekky.example.com/mcp"));
+        // The token reaches the agent only through the config file, which is gone once the turn ends.
+        assert!(!args.contains(TOKEN), "{args}");
+        let seen = fake.read("seen-mcp.json");
+        assert!(seen.contains("https://trekky.example.com/mcp"), "{seen}");
+        assert!(seen.contains(&format!("Bearer {TOKEN}")), "{seen}");
+        assert!(!fake.dir.join("assistant").join("mcp.json").exists());
         assert!(fake.dir.join("assistant").join("workspace").is_dir());
     }
 
@@ -499,6 +551,32 @@ mod tests {
             stopping.elapsed()
         );
         assert_eq!(record.outcome, "stopped");
+        assert!(!fake.dir.join("assistant").join("mcp.json").exists());
+    }
+
+    #[test]
+    fn a_config_left_by_a_killed_app_is_removed_on_start() {
+        let fake = Fake::new("leftover", &["@exit /b 0"]);
+        let config = fake.dir.join("assistant").join("mcp.json");
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        std::fs::write(&config, mcp_config("https://trekky.example.com", &token())).unwrap();
+
+        fake.provider(Some("https://trekky.example.com"));
+
+        assert!(!config.exists());
+    }
+
+    #[test]
+    fn closing_the_app_removes_the_config_of_a_turn_still_running() {
+        let fake = Fake::new("closing", &["@exit /b 0"]);
+        let provider = fake.provider(Some("https://trekky.example.com"));
+        let config = fake.dir.join("assistant").join("mcp.json");
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        std::fs::write(&config, mcp_config("https://trekky.example.com", &token())).unwrap();
+
+        provider.shut_down();
+
+        assert!(!config.exists());
     }
 
     #[test]

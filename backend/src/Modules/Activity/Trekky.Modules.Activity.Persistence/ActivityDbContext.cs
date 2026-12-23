@@ -23,6 +23,7 @@ internal sealed class ActivityDbContext(DbContextOptions<ActivityDbContext> opti
             activity.Property(e => e.EventId).ValueGeneratedNever();
             activity.Property(e => e.EventType).HasMaxLength(ActivityEvent.EventTypeMaxLength).IsRequired();
             activity.Property(e => e.ActorType).HasMaxLength(ActivityEvent.ActorTypeMaxLength).IsRequired();
+            activity.Property(e => e.ActorVia).HasMaxLength(ActivityEvent.ActorViaMaxLength);
             activity.Property(e => e.EntityType).HasMaxLength(ActivityEvent.EntityTypeMaxLength).IsRequired();
             activity.Property(e => e.EntityKey).HasMaxLength(ActivityEvent.EntityKeyMaxLength);
             activity.Property(e => e.Payload).HasColumnType("jsonb").IsRequired();

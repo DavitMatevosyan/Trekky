@@ -53,6 +53,7 @@ export interface FakeTurn {
   id: number
   prompt: string
   sessionId: string | null
+  trekkyToken: string
   send(event: AgentEvent): void
 }
 
@@ -70,9 +71,9 @@ export function fakeAssistant(overrides: Partial<AssistantRunner> = {}): FakeAss
     stopped,
     status: vi.fn<AssistantRunner['status']>().mockResolvedValue({ state: 'ready', version: '2.1.352 (Claude Code)' }),
     openSignIn: vi.fn<AssistantRunner['openSignIn']>().mockResolvedValue(undefined),
-    startTurn: vi.fn<AssistantRunner['startTurn']>(async (prompt, sessionId, onEvent) => {
+    startTurn: vi.fn<AssistantRunner['startTurn']>(async (prompt, sessionId, trekkyToken, onEvent) => {
       const id = turns.length + 1
-      turns.push({ id, prompt, sessionId, send: onEvent })
+      turns.push({ id, prompt, sessionId, trekkyToken, send: onEvent })
       return id
     }),
     stopTurn: vi.fn<AssistantRunner['stopTurn']>(async (turnId) => {

@@ -45,6 +45,7 @@ History may lag a change by up to the dispatcher interval (target: under 1 secon
 | `occurred_at` | timestamptz | when the change committed |
 | `actor_type` | text | `user`, `agent`, `system` |
 | `actor_id` | uuid | nullable for `system` |
+| `actor_via` | text | nullable; what a user acted through, if not Trekky itself: `assistant` (TREK-64, ADR-0045) |
 | `entity_type` | text | `project`, `work_item`, `comment`, `invite`, `member`, `github_installation` |
 | `entity_id` | uuid | |
 | `entity_key` | text | human key when there is one (`TRK-42`) |
@@ -68,6 +69,12 @@ Indexes: `(org_id, entity_id, event_id desc)` for item history, `(org_id, projec
   "payload": { "from": "in_progress", "to": "in_review" }
 }
 ```
+
+The actor's optional `via` says what a user acted through, if not Trekky itself: `"via": "assistant"` when the change
+came through the desktop assistant with the user's assistant token (ADR-0045), so history reads "Davit (via
+Assistant)". Modules never set it: Persistence adds it to the outbox rows of the request's own user, from the token's
+`via` claim. Every other envelope carries `"via": null`; older ones, written before TREK-64, have no `via` and read
+as `null`.
 
 ## Rules
 

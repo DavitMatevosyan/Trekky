@@ -13,7 +13,8 @@ namespace Trekky.Mcp.TrekkyApi;
 /// answer other than success turned into a readable tool error, so roles, workflow rules and RLS apply exactly as
 /// they do for the web app.
 /// </summary>
-internal sealed class TrekkyApiClient(IHttpClientFactory httpClients, IHttpContextAccessor httpContextAccessor, CallerTokens tokens)
+internal sealed class TrekkyApiClient(
+    IHttpClientFactory httpClients, IHttpContextAccessor httpContextAccessor, CallerTokens tokens, WriteBudget writes)
 {
     public const string HttpClientName = "trekky-api";
 
@@ -35,6 +36,11 @@ internal sealed class TrekkyApiClient(IHttpClientFactory httpClients, IHttpConte
                       ?? throw new InvalidOperationException("Trekky tools run only within an MCP request.");
         var caller = context.Features.Get<TrekkyCaller>()
                      ?? throw new InvalidOperationException("The MCP request has no Trekky caller.");
+        if (method != HttpMethod.Get)
+        {
+            // Every POST and PATCH is a write; counted before it is sent, so a refused one counts too (ADR-0045).
+            writes.Spend(caller);
+        }
 
         for (var attempt = 1; ; attempt++)
         {

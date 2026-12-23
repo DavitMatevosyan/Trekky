@@ -110,8 +110,11 @@ export function historySentence(event: Pick<HistoryEvent, 'eventType' | 'schemaV
   }
 }
 
-/** Who made a change: their current name, or a stand-in when there is none (they left, or it was not a person). */
+/**
+ * Who made a change: their current name, or a stand-in when there is none (they left, or it was not a person), and
+ * "(via Assistant)" when they made it through the desktop assistant (ADR-0045).
+ */
 export function actorName(actor: HistoryEvent['actor']): string {
-  if (actor.displayName) return actor.displayName
-  return actor.type === 'user' ? text.formerMember : messages.appName
+  const name = actor.displayName || (actor.type === 'user' ? text.formerMember : messages.appName)
+  return actor.via === 'assistant' ? text.viaAssistant(name) : name
 }

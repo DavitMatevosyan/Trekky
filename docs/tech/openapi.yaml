@@ -13,7 +13,7 @@ info:
     - A resource in another organization returns 404, never 403.
 
     OAuth endpoints (served by OpenIddict, not described here): `GET /connect/authorize` (authorization code + PKCE),
-    `POST /connect/token` (code exchange, refresh with rotation, client credentials for bots: ADR-0036), `POST /connect/revoke`, `GET /.well-known/openid-configuration`, JWKS. See ADR-0003.
+    `POST /connect/token` (code exchange, refresh with rotation, client credentials for bots: ADR-0036, token exchange for the desktop assistant's 10-minute `via=assistant` token, desktop client only, ReadWork and EditWork policies only: ADR-0045), `POST /connect/revoke`, `GET /.well-known/openid-configuration`, JWKS. See ADR-0003.
 servers:
   - url: http://localhost:5080
     description: Local development
@@ -1098,7 +1098,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Access token from `/connect/token` (15 minutes). Claims include `sub`, `org_id`, `role`.
+      description: Access token from `/connect/token` (15 minutes; an assistant token 10). Claims include `sub`, `org_id`, `role`, and `via` on an assistant token (ADR-0045).
 
   parameters:
     ProjectId:
@@ -1581,13 +1581,16 @@ components:
         payload: { type: object }
     HistoryActor:
       type: object
-      required: [type, id, displayName]
+      required: [type, id, displayName, via]
       properties:
         type: { type: string, enum: [user, agent, system] }
         id: { type: [string, 'null'], format: uuid }
         displayName:
           type: [string, 'null']
           description: null for system, or for a user who is no longer a member of the organization.
+        via:
+          type: [string, 'null']
+          description: What the user acted through, if not Trekky itself; "assistant" for the desktop assistant (ADR-0045), shown as "Davit (via Assistant)".
     HistoryEntity:
       type: object
       required: [type, id, key]

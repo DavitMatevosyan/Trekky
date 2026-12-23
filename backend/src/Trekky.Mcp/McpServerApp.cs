@@ -41,6 +41,7 @@ internal static class McpServerApp
         });
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<CallerTokens>();
+        builder.Services.AddSingleton<WriteBudget>();
         builder.Services.AddScoped<TrekkyApiClient>();
 
         builder.Services.AddMcpServer(o => o.ServerInfo = new() { Name = "trekky", Title = "Trekky", Version = "1.0.0" })

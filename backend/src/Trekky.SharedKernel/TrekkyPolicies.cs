@@ -28,4 +28,10 @@ public static class TrekkyPolicies
         [ManageProjects] = [TrekkyRoles.Owner, TrekkyRoles.Admin],
         [ManageMembers] = [TrekkyRoles.Owner, TrekkyRoles.Admin],
     }.ToFrozenDictionary();
+
+    /// <summary>
+    /// The policies an <see cref="AssistantToken"/> passes (ADR-0045): the assistant reads and edits work like the user,
+    /// but never manages projects or members, or anything a later policy guards unless it is added here.
+    /// </summary>
+    public static FrozenSet<string> AssistantPolicies { get; } = new[] { ReadWork, EditWork }.ToFrozenSet();
 }

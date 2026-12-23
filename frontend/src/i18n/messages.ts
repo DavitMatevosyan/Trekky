@@ -347,6 +347,8 @@ export const messages = {
     empty: 'No history yet.',
     loadMore: 'Load more',
     formerMember: 'A former member',
+    /** A change made through the desktop assistant with the user's own token (ADR-0045). */
+    viaAssistant: (name: string) => `${name} (via Assistant)`,
     noValue: '—',
     arrow: (from: string, to: string) => `${from} → ${to}`,
     quoted: (value: string) => `“${value}”`,
@@ -705,7 +707,10 @@ export const messages = {
           not_installed: 'Claude Code is not installed on this computer.',
           no_server: 'Connect Trekky to a server first.',
           busy: 'Trekky Assistant is still answering. Please wait a moment.',
+          closing: 'Trekky is closing or installing an update. If it stays open, restart Trekky to use the assistant.',
           invalid_prompt: 'Write a question of up to 32,000 characters.',
+          trekky_token: 'Trekky could not sign the assistant in for you. Sign in to Trekky again, then try again.',
+          invalid_token: 'Trekky could not sign the assistant in for you. Sign in to Trekky again, then try again.',
         } as Record<string, string | undefined>
       )[code] ?? (code === 'agent_failed' && message ? `Something went wrong: ${message}` : 'Trekky Assistant could not answer. Please try again.'),
   },

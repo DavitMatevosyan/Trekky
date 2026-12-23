@@ -118,6 +118,14 @@
       "value": ""
     },
     {
+      "key": "desktopAccessToken",
+      "value": ""
+    },
+    {
+      "key": "assistantAccessToken",
+      "value": ""
+    },
+    {
       "key": "botUserId",
       "value": ""
     },
@@ -378,6 +386,52 @@
               ]
             },
             "url": "{{baseUrl}}/connect/token"
+          }
+        },
+        {
+          "name": "Assistant token (token exchange)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('assistant token issued', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('access token only, for one turn', () => { pm.expect(body.refresh_token).to.be.undefined; pm.expect(body.expires_in).to.be.at.most(600); });",
+                  "if (body.access_token) pm.collectionVariables.set('assistantAccessToken', body.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "urn:ietf:params:oauth:grant-type:token-exchange"
+                },
+                {
+                  "key": "client_id",
+                  "value": "trekky-desktop"
+                },
+                {
+                  "key": "subject_token",
+                  "value": "{{desktopAccessToken}}"
+                },
+                {
+                  "key": "subject_token_type",
+                  "value": "urn:ietf:params:oauth:token-type:access_token"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/connect/token",
+            "description": "TREK-64, ADR-0045: the desktop app's per-turn token for Trekky Assistant. Only the desktop client (trekky-desktop) may exchange, and only its own access token (put one in desktopAccessToken; web tokens are refused). The answer is an access token only, for 10 minutes, with the user's role plus via=assistant: it passes ReadWork and EditWork policies only, and changes made with it show in history as the user \"via Assistant\". Logout ends it."
           }
         },
         {

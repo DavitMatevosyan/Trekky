@@ -8,6 +8,7 @@ using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
 using Trekky.Modules.Identity.Domain;
 using Trekky.Modules.Identity.Persistence;
+using Trekky.SharedKernel;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Trekky.Modules.Identity.Infrastructure;
@@ -28,6 +29,9 @@ internal sealed class ConnectHandlers(
 {
     /// <summary>The web app's login page; it continues to <c>returnTo</c> once the user is logged in.</summary>
     public const string LoginPath = "/login";
+
+    /// <summary>How long an assistant token lasts (ADR-0045): the desktop app asks for a new one for every turn.</summary>
+    public static readonly TimeSpan AssistantTokenLifetime = TimeSpan.FromMinutes(10);
 
     /// <summary>
     /// Issues an authorization code for the user logged in with the session cookie. Without a session, an interactive
@@ -98,6 +102,11 @@ internal sealed class ConnectHandlers(
         if (request.IsClientCredentialsGrantType())
         {
             return await IssueBotTokenAsync(request, cancellationToken);
+        }
+
+        if (request.IsTokenExchangeGrantType())
+        {
+            return await IssueAssistantTokenAsync(http, request, cancellationToken);
         }
 
         if (!request.IsAuthorizationCodeGrantType() && !request.IsRefreshTokenGrantType())
@@ -185,6 +194,64 @@ internal sealed class ConnectHandlers(
         // authorization first: the token is then refused on first use, or (client deleted) its entry fails to save and the
         // request fails. Either way no token outlives the change.
         await transaction.CommitAsync(cancellationToken);
+
+        return TypedResults.SignIn(new ClaimsPrincipal(identity), properties: null, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+
+    /// <summary>
+    /// The desktop assistant's token for one turn (TREK-64, ADR-0045), exchanged for the signed-in user's own access
+    /// token, which OpenIddict has already validated (signature, lifetime, token and authorization entries); only the
+    /// desktop client may use this grant. The new token is an access token only: the user, organization and role from
+    /// current data, marked <c>via=assistant</c>, for <see cref="AssistantTokenLifetime"/>, and tied to the same login
+    /// authorization, so logout, a role change or a removal ends it with the user's own tokens. An assistant token cannot
+    /// be exchanged again, so a turn's token never outlives its 10 minutes.
+    /// </summary>
+    private async Task<Results<SignInHttpResult, ForbidHttpResult>> IssueAssistantTokenAsync(
+        HttpContext http, OpenIddictRequest request, CancellationToken cancellationToken)
+    {
+        // Only the desktop client has the grant's permission; checked here too, should a client ever get it by mistake.
+        if (request.ClientId != DesktopClient.ClientId)
+        {
+            return Forbid(Errors.UnauthorizedClient, "Only the desktop app gets assistant tokens.");
+        }
+
+        if (request.SubjectTokenType != TokenTypeIdentifiers.AccessToken)
+        {
+            return Forbid(Errors.InvalidRequest, "Only an access token can be exchanged for an assistant token.");
+        }
+
+        var result = await http.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        var subject = result.Principal;
+        var authorizationId = subject?.GetAuthorizationId();
+        if (subject is null || authorizationId is null || !subject.GetPresenters().Contains(DesktopClient.ClientId))
+        {
+            return Forbid(Errors.InvalidGrant, "Only the desktop app's own access token can be exchanged.");
+        }
+
+        if (AssistantToken.Is(subject))
+        {
+            return Forbid(Errors.InvalidGrant, "An assistant token cannot be exchanged again.");
+        }
+
+        var userId = subject.GetClaim(Claims.Subject);
+        var user = userId is null ? null : await users.FindByIdAsync(userId);
+        if (user is null || user.IsBot || !await signIn.CanSignInAsync(user))
+        {
+            return Forbid(Errors.InvalidGrant, "The token is no longer valid.");
+        }
+
+        var membership = await memberships.FindForUserAsync(user.Id, cancellationToken);
+        if (membership is null)
+        {
+            return Forbid(Errors.InvalidGrant, "The user no longer belongs to an organization.");
+        }
+
+        var identity = TokenClaims.Create();
+        TokenClaims.Apply(identity, user, membership);
+        identity.SetClaim(TrekkyClaimTypes.Via, AssistantToken.Via);
+        identity.SetDestinations(TokenClaims.GetDestinations);
+        identity.SetAuthorizationId(authorizationId);
+        identity.SetAccessTokenLifetime(AssistantTokenLifetime);
 
         return TypedResults.SignIn(new ClaimsPrincipal(identity), properties: null, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }

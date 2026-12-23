@@ -20,6 +20,7 @@ internal static class ActivityEventMapper
             OccurredAt = envelope.OccurredAt,
             ActorType = envelope.Actor.Type,
             ActorId = envelope.Actor.Id,
+            ActorVia = envelope.Actor.Via,
             EntityType = envelope.Entity.Type,
             EntityId = envelope.Entity.Id,
             EntityKey = envelope.Entity.Key,
@@ -37,7 +38,7 @@ internal static class ActivityEventMapper
             activity.EventType,
             activity.SchemaVersion,
             activity.OccurredAt,
-            new HistoryActor(activity.ActorType, activity.ActorId, actorDisplayName),
+            new HistoryActor(activity.ActorType, activity.ActorId, actorDisplayName, activity.ActorVia),
             new HistoryEntity(activity.EntityType, activity.EntityId, activity.EntityKey),
             payload.RootElement.Clone());
     }

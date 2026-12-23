@@ -1097,6 +1097,7 @@ export interface components {
             /** Format: uuid */
             id: null | string;
             displayName: null | string;
+            via: null | string;
         };
         HistoryEntity: {
             type: string;
