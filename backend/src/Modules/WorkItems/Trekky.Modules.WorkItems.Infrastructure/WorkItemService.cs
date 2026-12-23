@@ -19,7 +19,7 @@ internal sealed class WorkItemService(
     TimeProvider time,
     IProjectDirectory projects,
     IUserDirectory users)
-    : IWorkItemService
+    : IWorkItemService, IWorkItemStatusSync
 {
     private const int DoneCardLimit = 20;
 
@@ -223,6 +223,61 @@ internal sealed class WorkItemService(
         await transaction.CommitAsync(cancellationToken);
 
         return await SucceededAsync(workItemId, cancellationToken);
+    }
+
+    public async Task<StatusSyncResult?> FollowAsync(
+        Guid workItemId, DevelopmentStage stage, StatusSyncSource source, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Locked until commit, like a move by a person, so the two cannot interleave.
+        var item = await db.FindForUpdateAsync(workItemId, cancellationToken);
+        if (item is null)
+        {
+            return null;
+        }
+
+        var from = item.Status;
+        var steps = stage switch
+        {
+            DevelopmentStage.Started => StatusFollowing.Forward(from, WorkItemStatuses.InProgress),
+            DevelopmentStage.InReview => StatusFollowing.Forward(from, WorkItemStatuses.InReview),
+            DevelopmentStage.Merged => StatusFollowing.Forward(from, WorkItemStatuses.Done),
+            DevelopmentStage.Closed => StatusFollowing.Closed(from),
+            _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, null),
+        };
+        if (steps.Count == 0)
+        {
+            return new StatusSyncResult(item.Key, from, steps);
+        }
+
+        await db.LockBoardAsync(item.ProjectId, cancellationToken);
+
+        // A UUIDv7 is random within its millisecond, and the outbox and the history sort by it: one millisecond per
+        // step keeps the steps in the order they were taken.
+        var now = time.GetUtcNow();
+        var at = 0;
+        foreach (var step in steps)
+        {
+            if (!StatusWorkflow.Allows(item.Status, step))
+            {
+                throw new InvalidOperationException($"{item.Key} cannot move from {item.Status} to {step}.");
+            }
+
+            // Each step is its own event, as if moved by hand one column at a time (TREK-79).
+            SetStatus(
+                item,
+                step,
+                await TopRankAsync(item.ProjectId, step, cancellationToken),
+                EventActor.GitHub,
+                Via(source),
+                now.AddMilliseconds(at++));
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new StatusSyncResult(item.Key, from, steps);
     }
 
     public async Task<WorkItemResult> MoveAsync(
@@ -474,14 +529,55 @@ internal sealed class WorkItemService(
 
     /// <summary>Moves the tracked item to <paramref name="to"/> at <paramref name="rank"/> and records the status change.</summary>
     private void SetStatus(WorkItem item, string to, string rank, Guid actorId)
+        => SetStatus(item, to, rank, EventActor.User(actorId), via: null, time.GetUtcNow());
+
+    /// <summary>
+    /// As above, by any actor at <paramref name="now"/>; <paramref name="via"/> (TREK-79) says what on GitHub made the
+    /// change.
+    /// </summary>
+    private void SetStatus(WorkItem item, string to, string rank, EventActor actor, JsonObject? via, DateTimeOffset now)
     {
-        var now = time.GetUtcNow();
         var from = item.Status;
         item.Status = to;
         item.Rank = rank;
         item.DoneAt = to == WorkItemStatuses.Done ? now : null;
         item.UpdatedAt = now;
-        db.AddActivityEvent(Event(WorkItemEventTypes.WorkItemStatusChanged, item, actorId, now, Change(from, to)));
+        var payload = Change(from, to);
+        if (via is not null)
+        {
+            payload["via"] = via;
+        }
+
+        db.AddActivityEvent(ActivityEnvelope.Create(
+            WorkItemEventTypes.WorkItemStatusChanged,
+            now,
+            item.OrgId,
+            actor,
+            new EventEntity(WorkItem.EntityType, item.Id, item.Key),
+            item.ProjectId,
+            payload));
+    }
+
+    /// <summary>The status event's <c>"via"</c>: <c>{ "pullRequest": 52, "url": "…", "branch": "TREK-79-…" }</c>, each when known.</summary>
+    private static JsonObject Via(StatusSyncSource source)
+    {
+        var via = new JsonObject();
+        if (source.PullRequest is { } number)
+        {
+            via["pullRequest"] = number;
+        }
+
+        if (source.Url is { Length: > 0 } url)
+        {
+            via["url"] = url;
+        }
+
+        if (source.Branch is { Length: > 0 } branch)
+        {
+            via["branch"] = branch;
+        }
+
+        return via;
     }
 
     private static WorkItemResult TransitionRefused(WorkItem item, string to)

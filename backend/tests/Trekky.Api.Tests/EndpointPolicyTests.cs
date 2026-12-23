@@ -19,6 +19,8 @@ public sealed class EndpointPolicyTests(TrekkyApiFactory factory)
         "POST /api/v1/auth/login",
         "POST /api/v1/auth/invites/preview",
         "POST /api/v1/auth/invites/accept",
+        // GitHub's webhooks carry its signature instead of a token (TREK-79, ADR-0046).
+        "POST /api/v1/github/webhooks",
         "GET,POST /connect/authorize",
         "POST /connect/token",
         "GET /openapi/{documentName}.json",

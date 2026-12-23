@@ -6,6 +6,7 @@ import { MarkdownText } from '../components/MarkdownText.tsx'
 import { RelativeTime } from '../components/RelativeTime.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { messages } from '../i18n/messages.ts'
+import { WorkItemPullRequests } from '../github/WorkItemPullRequests.tsx'
 import { WorkItemDocs } from '../links/WorkItemDocs.tsx'
 import { cn } from '../lib/cn.ts'
 import { newestCommentAt, useComments } from '../workItems/useComments.ts'
@@ -203,6 +204,8 @@ function WorkItemView({ projectKey, current }: { projectKey: string; current: Ve
             projectKey={projectKey}
             onChanged={onSideChange}
           />
+
+          <WorkItemPullRequests key={`prs-${item.id}`} workItemId={item.id} updatedAt={item.updatedAt} />
         </div>
 
         <section aria-labelledby="details-heading" className="grid content-start gap-3 rounded-xl border border-border bg-surface p-4 text-sm">

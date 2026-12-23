@@ -136,6 +136,10 @@
     {
       "key": "docLinkId",
       "value": ""
+    },
+    {
+      "key": "githubWebhookSecret",
+      "value": ""
     }
   ],
   "auth": {
@@ -1622,10 +1626,10 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"installationId\": \"{{githubConnectionId}}\",\n  \"repository\": \"owner/name\",\n  \"docsPath\": \"docs/\",\n  \"branch\": \"dev\"\n}"
+              "raw": "{\n  \"installationId\": \"{{githubConnectionId}}\",\n  \"repository\": \"owner/name\",\n  \"docsPath\": \"docs/\",\n  \"branch\": \"dev\",\n  \"doneBranch\": \"dev\"\n}"
             },
             "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/github",
-            "description": "Checked on GitHub: the installation must list the repository and the branch and folder must exist (422 with errors on the field). docsPath defaults to docs/ and branch to dev. Records ProjectRepositoryLinked or ProjectRepositoryChanged."
+            "description": "Checked on GitHub: the installation must list the repository and the branch and folder must exist (422 with errors on the field). docsPath defaults to docs/ and branch to dev. Records ProjectRepositoryLinked or ProjectRepositoryChanged. doneBranch (TREK-79): a pull request merged into it moves its work item to Done; kept when omitted, dev for a new link."
           }
         },
         {
@@ -1654,6 +1658,90 @@
           "request": {
             "method": "DELETE",
             "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/github"
+          }
+        },
+        {
+          "name": "Webhook deliveries",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"deliveries\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/github/webhook-deliveries?limit=50",
+            "description": "Admins and Owners (TREK-79): the webhooks GitHub sent and what Trekky did with each (pending, processed, ignored, failed), newest first. Pass nextCursor as cursor for older ones."
+          }
+        },
+        {
+          "name": "Work item pull requests",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"pull requests\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/work-items/{{workItemId}}/pull-requests",
+            "description": "Every role (TREK-79): the pull requests whose branch or title names the item, with their state (open, draft, merged, closed), newest first."
+          }
+        },
+        {
+          "name": "Receive webhook (ping, signed)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// GitHub signs each body with the app's webhook secret; this signs the body the way GitHub does (TREK-79, ADR-0046).",
+                  "const secret = pm.collectionVariables.get(\"githubWebhookSecret\") || \"\";",
+                  "const signature = CryptoJS.HmacSHA256(pm.request.body.raw, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.request.headers.upsert({ key: \"X-Hub-Signature-256\", value: \"sha256=\" + signature });",
+                  "pm.request.headers.upsert({ key: \"X-GitHub-Delivery\", value: pm.variables.replaceIn(\"{{$guid}}\") });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"ping answered\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-GitHub-Event",
+                "value": "ping"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"zen\": \"Keep it logically awesome.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/github/webhooks",
+            "description": "Anonymous; GitHub calls it (TREK-79). Set githubWebhookSecret to the server's GitHub:WebhookSecret. Wrong or no signature 401, no secret on the server 503. Change X-GitHub-Event to pull_request or push with a body as GitHub sends it to move a work item (202)."
           }
         },
         {

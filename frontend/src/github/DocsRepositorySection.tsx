@@ -21,7 +21,7 @@ import {
 } from './useGitHub.ts'
 
 const t = messages.projectSettings
-const FIELDS = ['installationId', 'repository', 'docsPath', 'branch']
+const FIELDS = ['installationId', 'repository', 'docsPath', 'branch', 'doneBranch']
 
 /**
  * Project settings → Docs repository (TREK-74): where the project's docs live on GitHub. Everyone sees the link; Admins
@@ -97,6 +97,8 @@ function LinkSummary({ link }: { link: ProjectRepositoryLink }) {
       <dd className="font-mono">{link.docsPath === '' ? t.rootFolder : link.docsPath}</dd>
       <dt className="text-muted-foreground">{t.branch}</dt>
       <dd className="font-mono">{link.branch}</dd>
+      <dt className="text-muted-foreground">{t.doneBranch}</dt>
+      <dd className="font-mono">{link.doneBranch}</dd>
       <dd className="col-span-2">
         <a
           href={link.htmlUrl}
@@ -134,6 +136,7 @@ function DocsRepositoryForm({ projectId, current, connections, onSaving, onStale
   const [repository, setRepository] = useState(link?.repository ?? '')
   const [docsPath, setDocsPath] = useState(link ? link.docsPath || '/' : 'docs/')
   const [branch, setBranch] = useState(link?.branch ?? 'dev')
+  const [doneBranch, setDoneBranch] = useState(link?.doneBranch ?? 'dev')
   const [confirmingUnlink, setConfirmingUnlink] = useState(false)
   const repositories = useGitHubRepositories(installationId || null)
   const save = useLinkProjectRepository(projectId, current)
@@ -143,7 +146,7 @@ function DocsRepositoryForm({ projectId, current, connections, onSaving, onStale
     event.preventDefault()
     onSaving()
     save.mutate(
-      { installationId, repository: repository.trim(), docsPath, branch: branch.trim() },
+      { installationId, repository: repository.trim(), docsPath, branch: branch.trim(), doneBranch: doneBranch.trim() },
       {
         onSuccess: onSaved,
         onError: (error) => {
@@ -243,6 +246,17 @@ function DocsRepositoryForm({ projectId, current, connections, onSaving, onStale
         onChange={(event) => setBranch(event.target.value)}
         hint={t.branchHint}
         error={errors.branch}
+      />
+      <FormField
+        label={t.doneBranch}
+        name="doneBranch"
+        autoComplete="off"
+        spellCheck={false}
+        className="font-mono"
+        value={doneBranch}
+        onChange={(event) => setDoneBranch(event.target.value)}
+        hint={t.doneBranchHint}
+        error={errors.doneBranch}
       />
       <div className="flex flex-wrap items-start justify-between gap-2">
         <Button type="submit" disabled={save.isPending || unlink.isPending}>

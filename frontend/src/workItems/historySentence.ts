@@ -115,3 +115,27 @@ export function actorName(actor: HistoryEvent['actor']): string {
   if (actor.displayName) return actor.displayName
   return actor.type === 'user' ? text.formerMember : messages.appName
 }
+
+/** What on GitHub made a change (TREK-79): its pull request, linked when the URL is GitHub's. */
+export interface HistoryVia {
+  label: string
+  accessibleLabel: string
+  url: string | null
+}
+
+/**
+ * The pull request (or branch) a GitHub webhook change came from, read from the payload's `via`; `null` for any other
+ * actor or when there is none. Only an https URL is linked.
+ */
+export function historyVia(event: Pick<HistoryEvent, 'actor' | 'payload'>): HistoryVia | null {
+  if (event.actor.type !== 'github' || !isRecord(event.payload) || !isRecord(event.payload.via)) return null
+  const via = event.payload.via
+  const rawUrl = asText(via.url)
+  const url = rawUrl !== null && rawUrl.startsWith('https://') ? rawUrl : null
+  if (typeof via.pullRequest === 'number' && Number.isInteger(via.pullRequest)) {
+    return { label: text.viaPullRequest(via.pullRequest), accessibleLabel: text.viaPullRequestLabel(via.pullRequest), url }
+  }
+
+  const branch = asText(via.branch)
+  return branch === null ? null : { label: branch, accessibleLabel: branch, url: null }
+}

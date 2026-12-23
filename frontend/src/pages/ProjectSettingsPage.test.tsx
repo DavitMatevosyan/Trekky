@@ -61,7 +61,7 @@ describe('ProjectSettingsPage', () => {
     expect(screen.getByRole('link', { name: 'Open on GitHub' })).toHaveAttribute('href', link.htmlUrl)
     const [request] = requestsTo(fetchFn, `PUT ${repositoryPath}`)
     expect(request?.headers.get('If-Match')).toBeNull()
-    expect(await request?.json()).toEqual({ installationId: acme.id, repository: 'acme/handbook', docsPath: 'docs/', branch: 'dev' })
+    expect(await request?.json()).toEqual({ installationId: acme.id, repository: 'acme/handbook', docsPath: 'docs/', branch: 'dev', doneBranch: 'dev' })
   })
 
   it('changes an existing link with its ETag', async () => {

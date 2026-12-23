@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '../api/schema.d.ts'
 import { asProblem, ProblemError } from '../api/problem.ts'
 import { useAuth } from '../auth/AuthContext.ts'
@@ -7,6 +7,8 @@ export type GitHubSettings = components['schemas']['GitHubSettings']
 export type GitHubConnection = components['schemas']['GitHubConnection']
 export type GitHubRepository = components['schemas']['GitHubRepository']
 export type ProjectRepositoryLink = components['schemas']['ProjectRepositoryLink']
+export type WorkItemPullRequest = components['schemas']['WorkItemPullRequest']
+export type WebhookDelivery = components['schemas']['WebhookDeliveryView']
 
 /** A project's link with the ETag to send back in If-Match when changing it. */
 export interface VersionedProjectRepository {
@@ -19,6 +21,7 @@ export interface LinkProjectRepositoryInput {
   repository: string
   docsPath: string
   branch: string
+  doneBranch: string
 }
 
 export const gitHubSettingsQueryKey = ['github'] as const
@@ -136,5 +139,40 @@ export function useUnlinkProjectRepository(projectId: string) {
       if (!response.ok) throw new ProblemError(asProblem(error))
     },
     onSuccess: () => queryClient.setQueryData(projectRepositoryQueryKey(projectId), null),
+  })
+}
+
+/**
+ * The pull requests whose branch or title names the item (TREK-79), as GitHub's webhooks last described them. Read again
+ * when the item changes, since a webhook that moves its status also updates its pull request.
+ */
+export function useWorkItemPullRequests(workItemId: string, updatedAt: string) {
+  const { api } = useAuth()
+  return useQuery({
+    queryKey: ['work-items', workItemId, 'pull-requests', updatedAt],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/work-items/{workItemId}/pull-requests', {
+        params: { path: { workItemId } },
+      })
+      if (!data) throw new ProblemError(asProblem(error))
+      return data.items
+    },
+  })
+}
+
+/** The webhooks GitHub sent and what Trekky did with each, newest first (TREK-79; Admin and Owner). */
+export function useWebhookDeliveries() {
+  const { api } = useAuth()
+  return useInfiniteQuery({
+    queryKey: ['github', 'webhook-deliveries'],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) => {
+      const { data, error } = await api.GET('/api/v1/github/webhook-deliveries', {
+        params: { query: { cursor: pageParam, limit: 20 } },
+      })
+      if (!data) throw new ProblemError(asProblem(error))
+      return data
+    },
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
   })
 }

@@ -44,6 +44,13 @@ public sealed class LinkProjectRepositoryRequestValidatorTests
     public void An_invalid_branch_fails()
         => AssertFailsOn("branch", new LinkProjectRepositoryRequest(Guid.CreateVersion7(), "acme/handbook", null, "a..b"));
 
+    [Fact]
+    public void An_invalid_done_branch_fails_and_a_valid_one_passes()
+    {
+        AssertFailsOn("doneBranch", new LinkProjectRepositoryRequest(Guid.CreateVersion7(), "acme/handbook", null, null, "a b"));
+        Assert.True(_validator.Validate(new LinkProjectRepositoryRequest(Guid.CreateVersion7(), "acme/handbook", null, null, "staging")).IsValid);
+    }
+
     private void AssertFailsOn(string field, LinkProjectRepositoryRequest request)
     {
         var result = _validator.Validate(request);

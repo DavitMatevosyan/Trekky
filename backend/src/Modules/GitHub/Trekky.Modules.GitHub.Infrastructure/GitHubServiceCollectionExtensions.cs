@@ -10,7 +10,9 @@ using Trekky.Modules.GitHub.Application.Docs;
 using Trekky.Modules.GitHub.Application.Edits;
 using Trekky.Modules.GitHub.Application.GitHub;
 using Trekky.Modules.GitHub.Application.Repositories;
+using Trekky.Modules.GitHub.Application.Webhooks;
 using Trekky.Modules.GitHub.Persistence;
+using Trekky.SharedKernel.Events;
 
 namespace Trekky.Modules.GitHub.Infrastructure;
 
@@ -18,6 +20,8 @@ internal static class GitHubServiceCollectionExtensions
 {
     /// <summary>GitHub answers slower than the database; a request waiting longer than this fails with 502.</summary>
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(20);
+
+    private const int MinWebhookSecretLength = 20;
 
     public static IServiceCollection AddGitHubInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
@@ -31,6 +35,9 @@ internal static class GitHubServiceCollectionExtensions
                 options => options.IsEmpty || options.IsComplete,
                 "GitHub: set ClientId, ClientSecret, AppSlug and PrivateKey (or PrivateKeyFile) together, or none of them.")
             .Validate(options => options.IsEmpty || HasReadableKey(options), "GitHub: the private key is not a readable PEM RSA key.")
+            .Validate(
+                options => string.IsNullOrEmpty(options.WebhookSecret) || options.WebhookSecret.Length >= MinWebhookSecretLength,
+                $"GitHub: WebhookSecret must be at least {MinWebhookSecretLength} characters (a long random value, as GitHub recommends).")
             .ValidateOnStart();
 
         services.AddSingleton<GitHubApp>();
@@ -51,6 +58,12 @@ internal static class GitHubServiceCollectionExtensions
         services.AddScoped<IDocDirectory>(provider => provider.GetRequiredService<DocsService>());
         services.AddScoped<IDocEditService, DocEditService>();
         services.AddSingleton<TrekkyLinks>();
+
+        // Webhooks (TREK-79, ADR-0046).
+        services.AddSingleton<IWebhookSignature, WebhookSignature>();
+        services.AddScoped<IWebhookReceiver, WebhookReceiver>();
+        services.AddScoped<IWebhookLog, WebhookLog>();
+        services.AddScoped<IActivityEventSink, PullRequestStatusSink>();
         return services;
     }
 

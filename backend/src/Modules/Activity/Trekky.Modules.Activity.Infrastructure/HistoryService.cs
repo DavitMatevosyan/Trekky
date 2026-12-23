@@ -10,6 +10,8 @@ namespace Trekky.Modules.Activity.Infrastructure;
 
 internal sealed class HistoryService(ActivityHistoryReader reader, IWorkItemDirectory workItems, IUserDirectory users) : IHistoryService
 {
+    private const string GitHubActorName = "GitHub";
+
     public async Task<HistoryPage?> GetWorkItemHistoryAsync(
         Guid workItemId, int limit, HistoryCursor? after, CancellationToken cancellationToken)
     {
@@ -37,6 +39,12 @@ internal sealed class HistoryService(ActivityHistoryReader reader, IWorkItemDire
         return new HistoryPage(items, next);
     }
 
+    /// <summary>A member's display name; <c>GitHub</c> for a change a GitHub webhook made (TREK-79); otherwise <c>null</c>.</summary>
     private static string? ActorName(string actorType, Guid? actorId, IReadOnlyDictionary<Guid, UserRef> members)
-        => actorType == EventActor.UserType && actorId is { } id ? members.GetValueOrDefault(id)?.DisplayName : null;
+        => actorType switch
+        {
+            EventActor.UserType when actorId is { } id => members.GetValueOrDefault(id)?.DisplayName,
+            EventActor.GitHubType => GitHubActorName,
+            _ => null,
+        };
 }
