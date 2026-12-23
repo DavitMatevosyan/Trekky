@@ -9,7 +9,7 @@ using Trekky.SharedKernel.Events;
 namespace Trekky.Modules.GitHub.Infrastructure;
 
 /// <summary>
-/// Makes work items follow their pull requests (TREK-79, ADR-0045): on <see cref="GitHubEventTypes.GitHubWebhookReceived"/>
+/// Makes work items follow their pull requests (TREK-79, ADR-0046): on <see cref="GitHubEventTypes.GitHubWebhookReceived"/>
 /// it finds the item the branch or title names, records the pull request for the item page, and moves the item's status
 /// through the work items module's <see cref="IWorkItemStatusSync"/>. Runs in the outbox dispatcher's scope, whose tenant
 /// is the event's organization (ADR-0044). Delivery is at least once: a delivery that is no longer pending is skipped, and
@@ -109,7 +109,7 @@ internal sealed partial class PullRequestStatusSink(
         var pullRequest = webhookEvent.PullRequest;
         if (pullRequest is { FromFork: true })
         {
-            // The receiver stores these as ignored already; never act on one that got here anyway (ADR-0045).
+            // The receiver stores these as ignored already; never act on one that got here anyway (ADR-0046).
             return Ignored("Pull request from a fork: Trekky follows only the repository's own branches.");
         }
 

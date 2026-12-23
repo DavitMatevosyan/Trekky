@@ -9,7 +9,7 @@ using Trekky.SharedKernel;
 namespace Trekky.Modules.GitHub.Api.Endpoints;
 
 /// <summary>
-/// GitHub's webhooks (TREK-79, ADR-0045): the endpoint GitHub posts pull request and push events to, the admin log of
+/// GitHub's webhooks (TREK-79, ADR-0046): the endpoint GitHub posts pull request and push events to, the admin log of
 /// what Trekky did with them, and each work item's pull requests.
 /// </summary>
 internal static class WebhookEndpoints

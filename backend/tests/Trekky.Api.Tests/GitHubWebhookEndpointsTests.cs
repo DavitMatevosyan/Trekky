@@ -11,7 +11,7 @@ namespace Trekky.Api.Tests;
 
 /// <summary>
 /// TREK-79: GitHub's signed webhooks move the work item a pull request or branch names, step by step through the
-/// workflow, as GitHub (ADR-0045); the item page lists its pull requests and Admins see every delivery.
+/// workflow, as GitHub (ADR-0046); the item page lists its pull requests and Admins see every delivery.
 /// </summary>
 [Collection(ApiCollection.Name)]
 public sealed class GitHubWebhookEndpointsTests(TrekkyApiFactory factory)

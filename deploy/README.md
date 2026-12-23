@@ -103,7 +103,7 @@ Off until set up: the API answers 503 for GitHub and Settings shows "GitHub isn'
 1. On GitHub (Settings → Developer settings → GitHub Apps → New, under the account that should own it):
    - Homepage URL `https://<TREKKY_HOST>`; **Callback URL** `https://<TREKKY_HOST>/settings/github/callback`; tick
      **Request user authorization (OAuth) during installation** and keep **Expire user authorization tokens** ticked.
-   - **Webhook** (TREK-79, ADR-0045): tick **Active**, URL `https://<TREKKY_HOST>/api/v1/github/webhooks`, and a
+   - **Webhook** (TREK-79, ADR-0046): tick **Active**, URL `https://<TREKKY_HOST>/api/v1/github/webhooks`, and a
      **secret** (`openssl rand -hex 32`, at least 20 characters). Under Permissions & events → Subscribe to events,
      tick **Pull request** and **Push**. Work items then follow their pull requests: the branch `TREK-79-…` or a title
      starting `TREK-79` names the item.

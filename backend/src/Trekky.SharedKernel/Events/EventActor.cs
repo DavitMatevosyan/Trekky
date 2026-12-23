@@ -13,7 +13,7 @@ public sealed record EventActor(string Type, Guid? Id)
     public static EventActor System { get; } = new(SystemType, null);
 
     /// <summary>
-    /// GitHub, when a webhook from it changed something (TREK-79, ADR-0045). The event's payload names what on GitHub
+    /// GitHub, when a webhook from it changed something (TREK-79, ADR-0046). The event's payload names what on GitHub
     /// did it, in <c>"via"</c>.
     /// </summary>
     public static EventActor GitHub { get; } = new(GitHubType, null);

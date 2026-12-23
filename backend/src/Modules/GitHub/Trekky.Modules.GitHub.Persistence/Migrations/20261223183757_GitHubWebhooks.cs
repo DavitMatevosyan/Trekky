@@ -130,7 +130,7 @@ namespace Trekky.Modules.GitHub.Persistence.Migrations
             migrationBuilder.EnableTenantRowLevelSecurity(GitHubDbContext.Schema, GitHubDbContext.WebhookDeliveriesTable);
             migrationBuilder.EnableTenantRowLevelSecurity(GitHubDbContext.Schema, GitHubDbContext.PullRequestsTable);
 
-            // A signed webhook finds the organization of its installation before any tenant is known (ADR-0045).
+            // A signed webhook finds the organization of its installation before any tenant is known (ADR-0046).
             migrationBuilder.EnableInstallationWebhookRead();
         }
 

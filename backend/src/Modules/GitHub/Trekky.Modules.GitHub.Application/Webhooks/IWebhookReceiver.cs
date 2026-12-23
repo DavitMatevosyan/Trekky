@@ -1,6 +1,6 @@
 namespace Trekky.Modules.GitHub.Application.Webhooks;
 
-/// <summary>Takes in a webhook whose signature passed (TREK-79, ADR-0045).</summary>
+/// <summary>Takes in a webhook whose signature passed (TREK-79, ADR-0046).</summary>
 internal interface IWebhookReceiver
 {
     /// <summary>

@@ -59,7 +59,7 @@ internal static class GitHubServiceCollectionExtensions
         services.AddScoped<IDocEditService, DocEditService>();
         services.AddSingleton<TrekkyLinks>();
 
-        // Webhooks (TREK-79, ADR-0045).
+        // Webhooks (TREK-79, ADR-0046).
         services.AddSingleton<IWebhookSignature, WebhookSignature>();
         services.AddScoped<IWebhookReceiver, WebhookReceiver>();
         services.AddScoped<IWebhookLog, WebhookLog>();

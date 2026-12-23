@@ -10,7 +10,7 @@ using Trekky.SharedKernel.Events;
 namespace Trekky.Modules.GitHub.Infrastructure;
 
 /// <summary>
-/// Stores a signed webhook as the organization that connected its installation (TREK-79, ADR-0045). The installation is
+/// Stores a signed webhook as the organization that connected its installation (TREK-79, ADR-0046). The installation is
 /// found through the <c>installation_webhook_read</c> policy before any tenant is known; from then on the request runs as
 /// that organization, so RLS applies to everything it writes.
 /// </summary>

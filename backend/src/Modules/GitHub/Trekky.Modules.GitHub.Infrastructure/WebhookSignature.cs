@@ -5,7 +5,7 @@ using Trekky.Modules.GitHub.Application.Webhooks;
 
 namespace Trekky.Modules.GitHub.Infrastructure;
 
-/// <summary>GitHub's <c>X-Hub-Signature-256</c> check with <see cref="GitHubOptions.WebhookSecret"/> (TREK-79, ADR-0045).</summary>
+/// <summary>GitHub's <c>X-Hub-Signature-256</c> check with <see cref="GitHubOptions.WebhookSecret"/> (TREK-79, ADR-0046).</summary>
 internal sealed class WebhookSignature(IOptions<GitHubOptions> options) : IWebhookSignature
 {
     private const string Prefix = "sha256=";

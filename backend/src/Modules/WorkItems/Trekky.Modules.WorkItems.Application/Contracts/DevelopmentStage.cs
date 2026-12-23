@@ -1,7 +1,7 @@
 namespace Trekky.Modules.WorkItems.Application.Contracts;
 
 /// <summary>
-/// How far the code for a work item has come on GitHub (TREK-79, ADR-0045); <see cref="IWorkItemStatusSync"/> moves the
+/// How far the code for a work item has come on GitHub (TREK-79, ADR-0046); <see cref="IWorkItemStatusSync"/> moves the
 /// item's status to follow it.
 /// </summary>
 public enum DevelopmentStage

@@ -1706,7 +1706,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// GitHub signs each body with the app's webhook secret; this signs the body the way GitHub does (TREK-79, ADR-0045).",
+                  "// GitHub signs each body with the app's webhook secret; this signs the body the way GitHub does (TREK-79, ADR-0046).",
                   "const secret = pm.collectionVariables.get(\"githubWebhookSecret\") || \"\";",
                   "const signature = CryptoJS.HmacSHA256(pm.request.body.raw, secret).toString(CryptoJS.enc.Hex);",
                   "pm.request.headers.upsert({ key: \"X-Hub-Signature-256\", value: \"sha256=\" + signature });",

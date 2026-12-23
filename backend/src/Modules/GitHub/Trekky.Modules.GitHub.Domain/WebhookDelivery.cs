@@ -1,7 +1,7 @@
 namespace Trekky.Modules.GitHub.Domain;
 
 /// <summary>
-/// One webhook delivery from GitHub that reached an organization (TREK-79, ADR-0045). GitHub's delivery id makes a
+/// One webhook delivery from GitHub that reached an organization (TREK-79, ADR-0046). GitHub's delivery id makes a
 /// redelivered event change nothing, and the rows are the admin log of what Trekky did with each event.
 /// </summary>
 internal sealed class WebhookDelivery

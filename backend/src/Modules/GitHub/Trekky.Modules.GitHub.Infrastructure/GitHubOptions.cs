@@ -25,7 +25,7 @@ internal sealed class GitHubOptions
     public string? PrivateKeyFile { get; set; }
 
     /// <summary>
-    /// The secret GitHub signs webhooks with (TREK-79, ADR-0045), as set on the app's page on GitHub. Independent of the
+    /// The secret GitHub signs webhooks with (TREK-79, ADR-0046), as set on the app's page on GitHub. Independent of the
     /// settings above: without it the webhook endpoint answers 503 and nothing follows pull requests.
     /// </summary>
     public string? WebhookSecret { get; set; }

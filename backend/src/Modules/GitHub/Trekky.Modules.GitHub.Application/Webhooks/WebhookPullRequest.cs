@@ -11,7 +11,7 @@ namespace Trekky.Modules.GitHub.Application.Webhooks;
 /// <param name="UpdatedAt">GitHub's <c>updated_at</c>, to tell an older event from a newer one.</param>
 /// <param name="FromFork">
 /// Its branch is in another repository (a fork, or a deleted one). Anyone can open such a pull request on a public
-/// repository, so its branch and title name no work item Trekky moves (ADR-0045).
+/// repository, so its branch and title name no work item Trekky moves (ADR-0046).
 /// </param>
 internal sealed record WebhookPullRequest(
     int Number,

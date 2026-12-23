@@ -44,7 +44,7 @@ internal static class GitHubEventTypes
 
     /// <summary>
     /// Entity: the webhook delivery. GitHub sent a pull request or branch event for a linked repository (TREK-79,
-    /// ADR-0045); the outbox dispatcher hands it to the status sync. Payload: <c>{ "event": "pull_request", "action",
+    /// ADR-0046); the outbox dispatcher hands it to the status sync. Payload: <c>{ "event": "pull_request", "action",
     /// "repositoryId", "repository", "branch", "pullRequest": 52 | null, "title", "url", "draft", "merged", "open",
     /// "baseBranch", "updatedAt", "fromFork" }</c> (the pull request fields only for pull request events), never the raw body.
     /// </summary>

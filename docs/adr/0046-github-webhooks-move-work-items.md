@@ -1,4 +1,4 @@
-# ADR-0045: GitHub webhooks move work items through the workflow, as GitHub
+# ADR-0046: GitHub webhooks move work items through the workflow, as GitHub
 
 - **Status:** Proposed
 - **Date:** 2026-12-23

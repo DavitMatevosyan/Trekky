@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Trekky.Modules.GitHub.Persistence;
 
 /// <summary>
-/// A read-only <c>installation_webhook_read</c> policy on <c>github.installations</c> (TREK-79, ADR-0045): it shows the
+/// A read-only <c>installation_webhook_read</c> policy on <c>github.installations</c> (TREK-79, ADR-0046): it shows the
 /// one installation whose GitHub id is in <c>app.github_installation_id</c>. A webhook carries no token, only GitHub's
 /// signature and the installation's id, so that is how it finds its organization before any tenant is known, the same
 /// way <c>invite_token_read</c> serves invites (ADR-0027). The usual <c>tenant_isolation</c> stays; writes still need
