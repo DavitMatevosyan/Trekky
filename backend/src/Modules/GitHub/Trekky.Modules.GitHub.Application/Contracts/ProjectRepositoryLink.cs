@@ -7,6 +7,7 @@ namespace Trekky.Modules.GitHub.Application.Contracts;
 /// <param name="Repository"><c>owner/name</c>.</param>
 /// <param name="DocsPath">The docs folder with a trailing <c>/</c> (<c>docs/</c>), or empty for the repository root.</param>
 /// <param name="Branch">The branch docs are read from and pull requests target.</param>
+/// <param name="DoneBranch">The branch whose merged pull requests move their work items to Done (TREK-79).</param>
 /// <param name="HtmlUrl">The docs folder on GitHub.</param>
 public sealed record ProjectRepositoryLink(
     Guid ProjectId,
@@ -16,5 +17,6 @@ public sealed record ProjectRepositoryLink(
     string Repository,
     string DocsPath,
     string Branch,
+    string DoneBranch,
     string HtmlUrl,
     DateTimeOffset LinkedAt);

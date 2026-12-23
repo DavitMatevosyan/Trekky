@@ -37,6 +37,12 @@ internal sealed class ProjectRepository
 
     public string Branch { get; set; } = DefaultBranch;
 
+    /// <summary>
+    /// The branch whose merged pull requests move their work items to Done (TREK-79): <c>dev</c> by default, to match the
+    /// current workflow; <c>staging</c> matches the Definition of Done.
+    /// </summary>
+    public string DoneBranch { get; set; } = DefaultBranch;
+
     /// <summary>User id of whoever saved the current settings.</summary>
     public Guid LinkedBy { get; set; }
 

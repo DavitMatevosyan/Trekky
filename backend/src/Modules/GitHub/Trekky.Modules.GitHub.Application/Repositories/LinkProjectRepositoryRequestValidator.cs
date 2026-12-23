@@ -30,5 +30,10 @@ internal sealed class LinkProjectRepositoryRequestValidator : AbstractValidator<
             .Must(branch => branch is null || BranchName.IsValid(branch.Trim()))
             .WithMessage("Branch is not a valid Git branch name.")
             .OverridePropertyName("branch");
+
+        RuleFor(r => r.DoneBranch)
+            .Must(branch => branch is null || BranchName.IsValid(branch.Trim()))
+            .WithMessage("Done branch is not a valid Git branch name.")
+            .OverridePropertyName("doneBranch");
     }
 }

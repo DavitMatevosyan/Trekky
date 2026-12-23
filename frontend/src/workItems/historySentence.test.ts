@@ -1,4 +1,4 @@
-import { actorName, historySentence } from './historySentence.ts'
+import { actorName, historySentence, historyVia } from './historySentence.ts'
 
 const sentence = (eventType: string, payload: unknown, schemaVersion: number | string = 1) => historySentence({ eventType, schemaVersion, payload })
 
@@ -98,5 +98,30 @@ describe('actorName', () => {
 
   it('credits the app for a change no person made', () => {
     expect(actorName({ type: 'system', id: null, displayName: null })).toBe('Trekky')
+  })
+})
+
+describe('historyVia', () => {
+  const github = { type: 'github', id: null, displayName: 'GitHub' }
+
+  it('names the pull request and links it (TREK-79)', () => {
+    expect(historyVia({ actor: github, payload: { via: { pullRequest: 52, url: 'https://github.com/acme/app/pull/52' } } })).toEqual({
+      label: 'PR #52',
+      accessibleLabel: 'pull request #52 on GitHub',
+      url: 'https://github.com/acme/app/pull/52',
+    })
+  })
+
+  it('names the branch of a push, unlinked', () => {
+    expect(historyVia({ actor: github, payload: { via: { branch: 'TRK-14-x' } } })).toEqual({ label: 'TRK-14-x', accessibleLabel: 'TRK-14-x', url: null })
+  })
+
+  it('links only an https address', () => {
+    expect(historyVia({ actor: github, payload: { via: { pullRequest: 1, url: 'javascript:alert(1)' } } })?.url).toBeNull()
+  })
+
+  it('says nothing for other actors or without a via', () => {
+    expect(historyVia({ actor: { type: 'user', id: null, displayName: 'Davit' }, payload: { via: { pullRequest: 1 } } })).toBeNull()
+    expect(historyVia({ actor: github, payload: { from: 'todo', to: 'done' } })).toBeNull()
   })
 })

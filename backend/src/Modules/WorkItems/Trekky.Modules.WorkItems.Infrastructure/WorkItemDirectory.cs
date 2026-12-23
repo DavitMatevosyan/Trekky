@@ -28,4 +28,16 @@ internal sealed class WorkItemDirectory(WorkItemsDbContext db) : IWorkItemDirect
             w => w.Id,
             w => new WorkItemRef(w.Id, w.ProjectId, WorkItemKey.Format(w.ProjectKey, w.Number), w.Type, w.Status, w.Title));
     }
+
+    public async Task<WorkItemRef?> FindByKeyAsync(string projectKey, int number, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(projectKey);
+        var row = await db.WorkItems.AsNoTracking()
+            .Where(w => w.ProjectKey == projectKey && w.Number == number)
+            .Select(w => new { w.Id, w.ProjectId, w.ProjectKey, w.Number, w.Type, w.Status, w.Title })
+            .FirstOrDefaultAsync(cancellationToken);
+        return row is null
+            ? null
+            : new WorkItemRef(row.Id, row.ProjectId, WorkItemKey.Format(row.ProjectKey, row.Number), row.Type, row.Status, row.Title);
+    }
 }

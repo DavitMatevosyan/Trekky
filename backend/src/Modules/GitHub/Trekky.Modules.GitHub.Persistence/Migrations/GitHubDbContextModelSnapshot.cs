@@ -391,6 +391,97 @@ namespace Trekky.Modules.GitHub.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Trekky.Modules.GitHub.Domain.LinkedPullRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BaseBranch")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("base_branch");
+
+                    b.Property<DateTimeOffset>("GitHubUpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("github_updated_at");
+
+                    b.Property<string>("HeadBranch")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("head_branch");
+
+                    b.Property<Guid>("LinkId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("link_id");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_id");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Repository")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("repository");
+
+                    b.Property<long>("RepositoryId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("repository_id");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("url");
+
+                    b.Property<Guid>("WorkItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("work_item_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pull_requests");
+
+                    b.HasIndex("LinkId")
+                        .HasDatabaseName("ix_pull_requests_link");
+
+                    b.HasIndex("OrgId", "WorkItemId")
+                        .HasDatabaseName("ix_pull_requests_org_work_item");
+
+                    b.HasIndex("OrgId", "RepositoryId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pull_requests_org_repository_number");
+
+                    b.ToTable("pull_requests", "github", t =>
+                        {
+                            t.HasCheckConstraint("ck_pull_requests_number", "number > 0");
+
+                            t.HasCheckConstraint("ck_pull_requests_state", "state IN ('open', 'draft', 'merged', 'closed')");
+                        });
+                });
+
             modelBuilder.Entity("Trekky.Modules.GitHub.Domain.ProjectRepository", b =>
                 {
                     b.Property<Guid>("Id")
@@ -408,6 +499,14 @@ namespace Trekky.Modules.GitHub.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("docs_path");
+
+                    b.Property<string>("DoneBranch")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasDefaultValue("dev")
+                        .HasColumnName("done_branch");
 
                     b.Property<Guid>("InstallationRowId")
                         .HasColumnType("uuid")
@@ -458,13 +557,110 @@ namespace Trekky.Modules.GitHub.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_project_repositories_project");
 
+                    b.HasIndex("OrgId", "RepositoryId")
+                        .HasDatabaseName("ix_project_repositories_org_repository");
+
                     b.ToTable("project_repositories", "github", t =>
                         {
                             t.HasCheckConstraint("ck_project_repositories_branch", "char_length(branch) BETWEEN 1 AND 255");
 
                             t.HasCheckConstraint("ck_project_repositories_docs_path", "char_length(docs_path) <= 200");
 
+                            t.HasCheckConstraint("ck_project_repositories_done_branch", "char_length(done_branch) BETWEEN 1 AND 255");
+
                             t.HasCheckConstraint("ck_project_repositories_repository_id", "repository_id > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Trekky.Modules.GitHub.Domain.WebhookDelivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("action");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("Branch")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("branch");
+
+                    b.Property<Guid>("DeliveryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_id");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("detail");
+
+                    b.Property<string>("Event")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("event");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_id");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
+
+                    b.Property<int?>("PullRequest")
+                        .HasColumnType("integer")
+                        .HasColumnName("pull_request");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<string>("Repository")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("repository");
+
+                    b.Property<long>("RepositoryId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("repository_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("WorkItemKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("work_item_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_webhook_deliveries");
+
+                    b.HasIndex("DeliveryId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_webhook_deliveries_delivery_id");
+
+                    b.HasIndex("OrgId", "Id")
+                        .HasDatabaseName("ix_webhook_deliveries_org_id");
+
+                    b.ToTable("webhook_deliveries", "github", t =>
+                        {
+                            t.HasCheckConstraint("ck_webhook_deliveries_attempts", "attempts >= 0");
+
+                            t.HasCheckConstraint("ck_webhook_deliveries_status", "status IN ('pending', 'processed', 'ignored', 'failed')");
                         });
                 });
 
@@ -548,6 +744,16 @@ namespace Trekky.Modules.GitHub.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_doc_trees_project_repositories_link_id");
+                });
+
+            modelBuilder.Entity("Trekky.Modules.GitHub.Domain.LinkedPullRequest", b =>
+                {
+                    b.HasOne("Trekky.Modules.GitHub.Domain.ProjectRepository", null)
+                        .WithMany()
+                        .HasForeignKey("LinkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pull_requests_project_repositories_link_id");
                 });
 
             modelBuilder.Entity("Trekky.Modules.GitHub.Domain.ProjectRepository", b =>

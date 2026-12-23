@@ -24,6 +24,12 @@ internal sealed class GitHubOptions
     /// <summary>A file holding the PEM private key (a Docker secret in production).</summary>
     public string? PrivateKeyFile { get; set; }
 
+    /// <summary>
+    /// The secret GitHub signs webhooks with (TREK-79, ADR-0045), as set on the app's page on GitHub. Independent of the
+    /// settings above: without it the webhook endpoint answers 503 and nothing follows pull requests.
+    /// </summary>
+    public string? WebhookSecret { get; set; }
+
     /// <summary>GitHub's REST API; a fake one in tests.</summary>
     public Uri ApiUrl { get; set; } = new("https://api.github.com/");
 

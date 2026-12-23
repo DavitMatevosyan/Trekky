@@ -27,6 +27,9 @@ public sealed class TrekkyApiFactory : WebApplicationFactory<Program>, IAsyncLif
 
     private string OwnerConnectionString { get; set; } = string.Empty;
 
+    /// <summary>The secret the fake GitHub signs webhooks with (TREK-79).</summary>
+    public const string WebhookSecret = "test-webhook-secret-0123456789";
+
     /// <summary>The GitHub the API talks to (TREK-74): a fake on a local port, configured as the Trekky GitHub App.</summary>
     public FakeGitHub GitHub { get; } = new();
 
@@ -75,6 +78,7 @@ public sealed class TrekkyApiFactory : WebApplicationFactory<Program>, IAsyncLif
             ["GitHub:PrivateKey"] = GitHub.PrivateKeyPem,
             ["GitHub:ApiUrl"] = GitHub.BaseUrl.ToString(),
             ["GitHub:WebUrl"] = GitHub.BaseUrl.ToString(),
+            ["GitHub:WebhookSecret"] = WebhookSecret,
         }));
     }
 

@@ -64,6 +64,7 @@ internal sealed class ProjectRepositoryService(
 
         var docsPath = DocsPath.Normalize(request.DocsPath ?? ProjectRepository.DefaultDocsPath)!;
         var branch = (request.Branch ?? ProjectRepository.DefaultBranch).Trim();
+        var doneBranch = (request.DoneBranch ?? existing?.DoneBranch ?? ProjectRepository.DefaultBranch).Trim();
 
         GitHubRepositoryInfo? repository;
         try
@@ -99,7 +100,8 @@ internal sealed class ProjectRepositoryService(
         var created = existing is null;
         var link = existing ?? new ProjectRepository { Id = Guid.CreateVersion7(now), OrgId = orgId, ProjectId = projectId };
         if (!created && link.InstallationRowId == installation.Id && link.RepositoryId == repository.Id
-            && link.RepositoryFullName == repository.FullName && link.DocsPath == docsPath && link.Branch == branch)
+            && link.RepositoryFullName == repository.FullName && link.DocsPath == docsPath && link.Branch == branch
+            && link.DoneBranch == doneBranch)
         {
             // Saved again unchanged: no write, no event.
             return new(LinkRepositoryOutcome.Updated, ToVersioned(link, installation));
@@ -112,11 +114,15 @@ internal sealed class ProjectRepositoryService(
         // deleted directly, not through tracked rows, so a draft autosaved meanwhile can't fail the Admin's change.
         var dropDocsOfLink = !created && (link.RepositoryId != repository.Id || link.DocsPath != docsPath);
 
+        // The pull requests Trekky recorded belong to the repository (TREK-79): another one starts with none.
+        var dropPullRequestsOfLink = !created && link.RepositoryId != repository.Id;
+
         link.InstallationRowId = installation.Id;
         link.RepositoryId = repository.Id;
         link.RepositoryFullName = repository.FullName;
         link.DocsPath = docsPath;
         link.Branch = branch;
+        link.DoneBranch = doneBranch;
         link.LinkedBy = actorId;
         link.LinkedAt = now;
 
@@ -144,6 +150,12 @@ internal sealed class ProjectRepositoryService(
 
                 await db.DocDrafts.Where(d => d.LinkId == linkId).ExecuteDeleteAsync(cancellationToken);
                 await db.DocSubmissions.Where(s => s.LinkId == linkId).ExecuteDeleteAsync(cancellationToken);
+            }
+
+            if (dropPullRequestsOfLink)
+            {
+                var linkId = link.Id;
+                await db.PullRequests.Where(p => p.LinkId == linkId).ExecuteDeleteAsync(cancellationToken);
             }
 
             await db.SaveChangesAsync(cancellationToken);
@@ -194,6 +206,7 @@ internal sealed class ProjectRepositoryService(
                 link.RepositoryFullName,
                 link.DocsPath,
                 link.Branch,
+                link.DoneBranch,
                 GitHubUrls.Folder(link.RepositoryFullName, link.Branch, link.DocsPath),
                 link.LinkedAt),
             link.Version);

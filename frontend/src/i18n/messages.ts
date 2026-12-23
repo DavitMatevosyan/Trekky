@@ -368,6 +368,22 @@ export const messages = {
     docUnlinked: (doc: string) => `removed the link to the doc ${doc}`,
     docLinkMoved: (from: string, to: string) => `followed the doc ${from} to ${to}`,
     unknownChange: 'made a change',
+    /** What on GitHub made a change (TREK-79), after the actor's name: "GitHub (PR #52)". */
+    viaPullRequest: (number: number) => `PR #${number}`,
+    viaPullRequestLabel: (number: number) => `pull request #${number} on GitHub`,
+  },
+  /** The pull requests whose branch or title names a work item (TREK-79). */
+  workItemPullRequests: {
+    title: 'Pull requests',
+    loadFailed: 'Could not load the pull requests. Please try again.',
+    number: (number: number) => `#${number}`,
+    branches: (head: string, base: string) => `${head} → ${base}`,
+    state: {
+      open: 'Open',
+      draft: 'Draft',
+      merged: 'Merged',
+      closed: 'Closed',
+    } as Record<string, string>,
   },
   /** Links between work items and docs (TREK-78): the Docs section of an item, and the linked items of a doc. */
   docLinks: {
@@ -473,6 +489,25 @@ export const messages = {
       missing: 'GitHub didn’t send back what Trekky needs. Start again from Settings.',
       backToSettings: 'Back to Settings',
     },
+    /** What GitHub's webhooks brought and what Trekky did with each (TREK-79). */
+    deliveries: {
+      title: 'Webhook deliveries',
+      intro:
+        'Pull request and branch events GitHub sent. Trekky moves the work item a branch or title names; failed ones are retried up to 5 times.',
+      loading: 'Loading deliveries…',
+      loadFailed: 'Could not load the webhook deliveries. Please try again.',
+      empty: 'No webhooks received yet. Set the webhook URL and secret on the GitHub App to start.',
+      loadMore: 'Load more',
+      pullRequest: (number: number, action: string) => `PR #${number} ${action.replaceAll('_', ' ')}`,
+      branchCreated: (branch: string) => `Branch ${branch} created`,
+      attempts: (count: number) => `${count} failed ${count === 1 ? 'attempt' : 'attempts'}`,
+      status: {
+        pending: 'Pending',
+        processed: 'Done',
+        ignored: 'Ignored',
+        failed: 'Failed',
+      } as Record<string, string>,
+    },
   },
   /** A project's settings: where its docs live on GitHub (TREK-74). */
   projectSettings: {
@@ -498,6 +533,8 @@ export const messages = {
     docsPath: 'Docs folder',
     docsPathHint: 'docs/ by default; / for the whole repository',
     branchHint: 'dev by default, so merged edits show at once',
+    doneBranch: 'Done branch',
+    doneBranchHint: 'A pull request merged into this branch moves its work item to Done; dev by default',
     save: 'Save',
     saving: 'Checking on GitHub…',
     saved: 'Saved. Trekky checked the repository, branch and folder on GitHub.',

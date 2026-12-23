@@ -8,6 +8,7 @@ import { messages } from '../i18n/messages.ts'
 import { usePlatform } from '../platform/PlatformContext.ts'
 import { startInstall } from './installState.ts'
 import { useDisconnectGitHub, useGitHubSettings, type GitHubConnection } from './useGitHub.ts'
+import { WebhookDeliveries } from './WebhookDeliveries.tsx'
 
 const t = messages.github
 
@@ -125,6 +126,8 @@ export function GitHubSettingsSection({ notice }: { notice?: string }) {
           )}
         </>
       )}
+
+      {settings.data && settings.data.installations.length > 0 && <WebhookDeliveries />}
     </section>
   )
 }

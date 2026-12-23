@@ -12,9 +12,10 @@ const acme = {
   connectedAt: '2026-11-20T10:00:00Z',
 }
 const installUrl = 'https://github.com/apps/trekky/installations/new'
+const deliveriesPath = 'GET /api/v1/github/webhook-deliveries'
 
 function renderSettings(handlers: Parameters<typeof fakeApi>[0] = {}, open = vi.fn<(url: string) => boolean>(() => true)) {
-  const fetchFn = fakeApi(handlers)
+  const fetchFn = fakeApi({ [deliveriesPath]: () => jsonResponse({ items: [], nextCursor: null }), ...handlers })
   renderApp({ path: '/settings', tokens: validTokens, fetchFn, platform: createWebPlatform({ links: { open } }) })
   return { fetchFn, open }
 }
@@ -25,10 +26,61 @@ describe('SettingsPage', () => {
   it('lists connected GitHub accounts with a link to choose repositories on GitHub', async () => {
     renderSettings({ 'GET /api/v1/github': () => jsonResponse({ configured: true, installUrl, installations: [acme] }) })
 
-    const list = await screen.findByRole('list')
+    const [list] = (await screen.findAllByRole('list')) as [HTMLElement]
     expect(within(list).getByText('acme')).toBeInTheDocument()
     expect(within(list).getByRole('link', { name: 'Choose repositories for acme on GitHub' })).toHaveAttribute('href', acme.manageUrl)
     expect(screen.getByRole('button', { name: 'Connect another account' })).toBeInTheDocument()
+  })
+
+  it('shows what Trekky did with each webhook GitHub sent (TREK-79)', async () => {
+    renderSettings({
+      'GET /api/v1/github': () => jsonResponse({ configured: true, installUrl, installations: [acme] }),
+      [deliveriesPath]: () =>
+        jsonResponse({
+          items: [
+            {
+              id: '0190a000-0000-7000-8000-0000000000d1',
+              deliveryId: '72d3162e-cc78-11e3-81ab-4c9367dc0958',
+              event: 'pull_request',
+              action: 'ready_for_review',
+              repository: 'acme/app',
+              pullRequest: 52,
+              branch: 'TRK-14-comments',
+              workItemKey: 'TRK-14',
+              status: 'processed',
+              detail: 'Pull request #52 recorded on TRK-14; TRK-14 moved from in_progress to in_review.',
+              attempts: 0,
+              receivedAt: '2026-12-22T10:00:00Z',
+              processedAt: '2026-12-22T10:00:01Z',
+            },
+            {
+              id: '0190a000-0000-7000-8000-0000000000d0',
+              deliveryId: '72d3162e-cc78-11e3-81ab-4c9367dc0957',
+              event: 'push',
+              action: 'created',
+              repository: 'acme/app',
+              pullRequest: null,
+              branch: 'fix-typo',
+              workItemKey: null,
+              status: 'failed',
+              detail: 'Failed 5 times (NpgsqlException); given up. Redeliver it from GitHub to try again.',
+              attempts: 5,
+              receivedAt: '2026-12-22T09:00:00Z',
+              processedAt: '2026-12-22T09:00:05Z',
+            },
+          ],
+          nextCursor: null,
+        }),
+    })
+
+    const log = await screen.findByRole('list', { name: 'Webhook deliveries' })
+    const [processed, failed] = within(log).getAllByRole('listitem')
+    expect(processed).toHaveTextContent('PR #52 ready for review')
+    expect(processed).toHaveTextContent('Done')
+    expect(processed).toHaveTextContent('TRK-14')
+    expect(failed).toHaveTextContent('Branch fix-typo created')
+    expect(failed).toHaveTextContent('Failed')
+    expect(failed).toHaveTextContent('(5 failed attempts)')
   })
 
   it('starts the install on GitHub with a state it remembers', async () => {

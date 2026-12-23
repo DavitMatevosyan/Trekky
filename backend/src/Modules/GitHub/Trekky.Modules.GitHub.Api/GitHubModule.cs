@@ -16,7 +16,8 @@ namespace Trekky.Modules.GitHub.Api;
 /// <summary>
 /// The Trekky GitHub App connection (TREK-74, ADR-0028): installations per organization and each project's docs
 /// repository; the docs viewer that reads them (TREK-75, ADR-0033) and the editor that submits changes as pull requests
-/// (TREK-76, ADR-0035). Owns the <c>github</c> schema.
+/// (TREK-76, ADR-0035); the webhooks that make work items follow their pull requests (TREK-79, ADR-0045). Owns the
+/// <c>github</c> schema.
 /// </summary>
 public sealed class GitHubModule : IModule
 {
@@ -38,5 +39,6 @@ public sealed class GitHubModule : IModule
         endpoints.MapProjectRepositoryEndpoints();
         endpoints.MapDocsEndpoints();
         endpoints.MapDocEditEndpoints();
+        endpoints.MapWebhookEndpoints();
     }
 }

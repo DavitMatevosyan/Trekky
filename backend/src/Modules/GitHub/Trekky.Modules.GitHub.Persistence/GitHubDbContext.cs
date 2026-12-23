@@ -50,6 +50,16 @@ internal sealed class GitHubDbContext(DbContextOptions<GitHubDbContext> options)
     /// <summary>One draft per user and doc; a violation means the user started the same draft twice at once.</summary>
     public const string DocDraftUserPathIndexName = "ux_doc_drafts_link_user_path";
 
+    public const string WebhookDeliveriesTable = "webhook_deliveries";
+
+    public const string PullRequestsTable = "pull_requests";
+
+    /// <summary>GitHub's delivery id is unique; a violation means GitHub redelivered an event Trekky already has.</summary>
+    public const string WebhookDeliveryIdIndexName = "ux_webhook_deliveries_delivery_id";
+
+    /// <summary>One row per pull request; a violation means another delivery recorded it first.</summary>
+    public const string PullRequestIndexName = "ux_pull_requests_org_repository_number";
+
     public DbSet<GitHubInstallation> Installations => Set<GitHubInstallation>();
 
     public DbSet<ProjectRepository> ProjectRepositories => Set<ProjectRepository>();
@@ -61,6 +71,10 @@ internal sealed class GitHubDbContext(DbContextOptions<GitHubDbContext> options)
     public DbSet<DocDraft> DocDrafts => Set<DocDraft>();
 
     public DbSet<DocSubmission> DocSubmissions => Set<DocSubmission>();
+
+    public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
+
+    public DbSet<LinkedPullRequest> PullRequests => Set<LinkedPullRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -89,6 +103,8 @@ internal sealed class GitHubDbContext(DbContextOptions<GitHubDbContext> options)
                     "ck_project_repositories_docs_path", $"char_length(docs_path) <= {DocsPath.MaxLength}");
                 table.HasCheckConstraint(
                     "ck_project_repositories_branch", $"char_length(branch) BETWEEN 1 AND {BranchName.MaxLength}");
+                table.HasCheckConstraint(
+                    "ck_project_repositories_done_branch", $"char_length(done_branch) BETWEEN 1 AND {BranchName.MaxLength}");
             });
             link.HasKey(l => l.Id);
             link.Property(l => l.Id).ValueGeneratedNever();
@@ -96,6 +112,7 @@ internal sealed class GitHubDbContext(DbContextOptions<GitHubDbContext> options)
             link.Property(l => l.RepositoryFullName).HasColumnName("repository").HasMaxLength(ProjectRepository.RepositoryMaxLength).IsRequired();
             link.Property(l => l.DocsPath).HasMaxLength(DocsPath.MaxLength).IsRequired();
             link.Property(l => l.Branch).HasMaxLength(BranchName.MaxLength).IsRequired();
+            link.Property(l => l.DoneBranch).HasMaxLength(BranchName.MaxLength).IsRequired().HasDefaultValue(ProjectRepository.DefaultBranch);
             link.Property(l => l.Version).IsRowVersion();
 
             // Disconnecting an installation removes the links that used it (both rows are this module's own).
@@ -106,6 +123,7 @@ internal sealed class GitHubDbContext(DbContextOptions<GitHubDbContext> options)
 
             link.HasIndex(l => l.ProjectId).HasDatabaseName(ProjectIndexName).IsUnique();
             link.HasIndex(l => l.OrgId).HasDatabaseName("ix_project_repositories_org");
+            link.HasIndex(l => new { l.OrgId, l.RepositoryId }).HasDatabaseName("ix_project_repositories_org_repository");
         });
 
         modelBuilder.Entity<DocTree>(tree =>
@@ -199,6 +217,58 @@ internal sealed class GitHubDbContext(DbContextOptions<GitHubDbContext> options)
                 .HasDatabaseName("ix_doc_submissions_link_previous_path")
                 .HasFilter("previous_path IS NOT NULL");
             submission.HasIndex(s => s.OrgId).HasDatabaseName("ix_doc_submissions_org");
+        });
+
+        modelBuilder.Entity<WebhookDelivery>(delivery =>
+        {
+            delivery.ToTable(WebhookDeliveriesTable, table =>
+            {
+                table.HasCheckConstraint("ck_webhook_deliveries_attempts", "attempts >= 0");
+                table.HasCheckConstraint(
+                    "ck_webhook_deliveries_status", "status IN ('pending', 'processed', 'ignored', 'failed')");
+            });
+            delivery.HasKey(d => d.Id);
+            delivery.Property(d => d.Id).ValueGeneratedNever();
+            delivery.Property(d => d.Event).HasMaxLength(WebhookDelivery.EventMaxLength).IsRequired();
+            delivery.Property(d => d.Action).HasMaxLength(WebhookDelivery.ActionMaxLength).IsRequired();
+            delivery.Property(d => d.Repository).HasMaxLength(ProjectRepository.RepositoryMaxLength).IsRequired();
+            delivery.Property(d => d.Branch).HasMaxLength(BranchName.MaxLength).IsRequired();
+            delivery.Property(d => d.WorkItemKey).HasMaxLength(32);
+            delivery.Property(d => d.Status).HasMaxLength(16).IsRequired();
+            delivery.Property(d => d.Detail).HasMaxLength(WebhookDelivery.DetailMaxLength);
+
+            delivery.HasIndex(d => d.DeliveryId).HasDatabaseName(WebhookDeliveryIdIndexName).IsUnique();
+
+            // The admin log reads newest first; ids are UUIDv7, so they sort by time.
+            delivery.HasIndex(d => new { d.OrgId, d.Id }).HasDatabaseName("ix_webhook_deliveries_org_id");
+        });
+
+        modelBuilder.Entity<LinkedPullRequest>(pullRequest =>
+        {
+            pullRequest.ToTable(PullRequestsTable, table =>
+            {
+                table.HasCheckConstraint("ck_pull_requests_number", "number > 0");
+                table.HasCheckConstraint("ck_pull_requests_state", "state IN ('open', 'draft', 'merged', 'closed')");
+            });
+            pullRequest.HasKey(p => p.Id);
+            pullRequest.Property(p => p.Id).ValueGeneratedNever();
+            pullRequest.Property(p => p.Repository).HasMaxLength(ProjectRepository.RepositoryMaxLength).IsRequired();
+            pullRequest.Property(p => p.Title).HasMaxLength(LinkedPullRequest.TitleMaxLength).IsRequired();
+            pullRequest.Property(p => p.Url).HasMaxLength(LinkedPullRequest.UrlMaxLength).IsRequired();
+            pullRequest.Property(p => p.State).HasMaxLength(16).IsRequired();
+            pullRequest.Property(p => p.HeadBranch).HasMaxLength(BranchName.MaxLength).IsRequired();
+            pullRequest.Property(p => p.BaseBranch).HasMaxLength(BranchName.MaxLength).IsRequired();
+            pullRequest.Property(p => p.GitHubUpdatedAt).HasColumnName("github_updated_at");
+
+            // Unlinking the project or disconnecting its installation drops the copies with the link.
+            pullRequest.HasOne<ProjectRepository>()
+                .WithMany()
+                .HasForeignKey(p => p.LinkId)
+                .OnDelete(DeleteBehavior.Cascade);
+            pullRequest.HasIndex(p => p.LinkId).HasDatabaseName("ix_pull_requests_link");
+
+            pullRequest.HasIndex(p => new { p.OrgId, p.RepositoryId, p.Number }).HasDatabaseName(PullRequestIndexName).IsUnique();
+            pullRequest.HasIndex(p => new { p.OrgId, p.WorkItemId }).HasDatabaseName("ix_pull_requests_org_work_item");
         });
     }
 }

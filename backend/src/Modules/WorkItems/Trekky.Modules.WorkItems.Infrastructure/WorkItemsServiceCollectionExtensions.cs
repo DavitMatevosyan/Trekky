@@ -15,7 +15,9 @@ internal static class WorkItemsServiceCollectionExtensions
     {
         services.TryAddSingleton(TimeProvider.System);
         services.AddWorkItemsPersistence(configuration);
-        services.AddScoped<IWorkItemService, WorkItemService>();
+        services.AddScoped<WorkItemService>();
+        services.AddScoped<IWorkItemService>(provider => provider.GetRequiredService<WorkItemService>());
+        services.AddScoped<IWorkItemStatusSync>(provider => provider.GetRequiredService<WorkItemService>());
         services.AddScoped<ICommentService, CommentService>();
         services.AddScoped<IProjectItemCounts, WorkItemCounts>();
         services.AddScoped<IWorkItemDirectory, WorkItemDirectory>();

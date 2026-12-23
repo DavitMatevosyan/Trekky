@@ -32,13 +32,14 @@ internal static class ProjectRepositoryEvents
         return Create(GitHubEventTypes.ProjectRepositoryUnlinked, link, projectKey, orgId, actorId, now, payload);
     }
 
-    /// <summary>The settings as events carry them: <c>{ "repository", "docsPath", "branch" }</c>.</summary>
+    /// <summary>The settings as events carry them: <c>{ "repository", "docsPath", "branch", "doneBranch" }</c>.</summary>
     public static JsonObject Settings(ProjectRepository link)
         => new()
         {
             ["repository"] = link.RepositoryFullName,
             ["docsPath"] = link.DocsPath,
             ["branch"] = link.Branch,
+            ["doneBranch"] = link.DoneBranch,
         };
 
     private static ActivityEnvelope Create(

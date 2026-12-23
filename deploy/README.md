@@ -103,7 +103,10 @@ Off until set up: the API answers 503 for GitHub and Settings shows "GitHub isn'
 1. On GitHub (Settings → Developer settings → GitHub Apps → New, under the account that should own it):
    - Homepage URL `https://<TREKKY_HOST>`; **Callback URL** `https://<TREKKY_HOST>/settings/github/callback`; tick
      **Request user authorization (OAuth) during installation** and keep **Expire user authorization tokens** ticked.
-   - Webhook: off for now (TREK-79 adds it).
+   - **Webhook** (TREK-79, ADR-0045): tick **Active**, URL `https://<TREKKY_HOST>/api/v1/github/webhooks`, and a
+     **secret** (`openssl rand -hex 32`, at least 20 characters). Under Permissions & events → Subscribe to events,
+     tick **Pull request** and **Push**. Work items then follow their pull requests: the branch `TREK-79-…` or a title
+     starting `TREK-79` names the item.
    - Repository permissions: **Contents** read and write, **Pull requests** read and write, **Checks** read-only (the
      status of doc pull requests, TREK-76, ADR-0035), **Metadata** read. Nothing else. An app registered before TREK-76 gets
      Checks added under Permissions & events; each installation then approves it in its settings on GitHub.
@@ -112,12 +115,19 @@ Off until set up: the API answers 503 for GitHub and Settings shows "GitHub isn'
    **private key** (a `.pem` download).
 3. Put the key in `deploy/secrets/github-app.pem` (ignored by git; on Linux readable by the container's group like the
    certificates), and in `deploy/.env` set `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_SLUG` and
-   `GITHUB_APP_PRIVATE_KEY_FILE=/run/secrets-trekky/github-app.pem`.
+   `GITHUB_APP_PRIVATE_KEY_FILE=/run/secrets-trekky/github-app.pem`, and `GITHUB_APP_WEBHOOK_SECRET` to the webhook's
+   secret.
 4. `docker compose --profile funnel up -d api`. A half-filled set stops the API at start with a "GitHub:" message in
    `docker compose logs api`. Then Settings → GitHub → Connect GitHub.
 
 Rotate the key or secret on GitHub, replace the file or value, and restart `api`. Tokens are never stored, so nothing
-else needs cleaning.
+else needs cleaning. To rotate the webhook secret, change it on the app's page and in `deploy/.env` together, then
+restart `api`; GitHub's deliveries in between fail with 401 and can be redelivered from the app's **Advanced** tab.
+Settings → GitHub → Webhook deliveries shows what Trekky did with each event; one that failed runs again when it is
+redelivered from the app's **Advanced** tab. Pull requests from forks are ignored.
+
+An app registered before TREK-79 gets the webhook set on its General page and the two events under Permissions &
+events; each installation then approves the new events in its settings on GitHub.
 
 ## Backups
 

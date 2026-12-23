@@ -37,6 +37,7 @@ x-api: &api
     GitHub__ClientSecret: ${GITHUB_APP_CLIENT_SECRET:-}
     GitHub__AppSlug: ${GITHUB_APP_SLUG:-}
     GitHub__PrivateKeyFile: ${GITHUB_APP_PRIVATE_KEY_FILE:-}
+    GitHub__WebhookSecret: ${GITHUB_APP_WEBHOOK_SECRET:-}
   volumes:
     - ./secrets:/run/secrets-trekky:ro
 

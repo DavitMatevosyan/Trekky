@@ -124,6 +124,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/github/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * GitHub posts the Trekky app's webhooks here
+         * @description Not for people: GitHub signs each body with the app's webhook secret (X-Hub-Signature-256), and anything unsigned or wrongly signed answers 401 before the body is read as JSON. pull_request and push (branch created) events of a repository linked to a project are queued (202) and move the work item the branch or title names; a redelivery answers 200 and changes nothing; ping answers 200; other events 204. 503 when the server has no webhook secret.
+         */
+        post: operations["ReceiveGitHubWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/github/webhook-deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The webhooks GitHub sent and what Trekky did with each, newest first
+         * @description Admins and Owners. limit 1 to 100 (default 50); pass nextCursor as cursor for older ones. A failed delivery is retried up to 5 times, then shown as failed.
+         */
+        get: operations["ListGitHubWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-items/{workItemId}/pull-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The pull requests whose branch or title names the item, newest first
+         * @description As GitHub's webhooks last described them: open, draft, merged or closed.
+         */
+        get: operations["ListWorkItemPullRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/sign-up": {
         parameters: {
             query?: never;
@@ -750,7 +810,7 @@ export interface paths {
         put?: never;
         /**
          * Rename or move a doc inside the docs folder as a pull request
-         * @description Creates the branch docs/<slug>-<short id> with one commit, made as the Trekky app with you as co-author, that adds the doc at newPath and deletes it at path, and opens a pull request with the summary. baseBlobSha is the doc's ETag when it was opened. 409 with reason docChanged and currentBlobSha (null when deleted) when the doc changed on GitHub since; targetExists when something is at newPath; branchMissing; moveOpen with pullRequest when the same move already waits in an open pull request. Once Trekky sees the pull request merged, links to the doc follow it to newPath.
+         * @description Creates the branch docs/<slug>-<short id> with one commit, made as the Trekky app with you as co-author, that adds the doc at newPath and deletes it at path, and opens a pull request with the summary. baseBlobSha is the doc's ETag when it was opened. 409 with reason docChanged and currentBlobSha (null when deleted) when the doc changed on GitHub since; targetExists when something is at newPath; branchMissing; moveOpen with pullRequest when the same move already waits in an open pull request; submitting while another request is moving the same doc. Once Trekky sees the pull request merged, links to the doc follow it to newPath.
          */
         post: operations["MoveDoc"];
         delete?: never;
@@ -1183,6 +1243,7 @@ export interface components {
             repository: null | string;
             docsPath: null | string;
             branch: null | string;
+            doneBranch?: null | string;
         };
         LoginRequest: {
             email: null | string;
@@ -1258,6 +1319,7 @@ export interface components {
             repository: string;
             docsPath: string;
             branch: string;
+            doneBranch: string;
             htmlUrl: string;
             /** Format: date-time */
             linkedAt: string;
@@ -1306,6 +1368,31 @@ export interface components {
             displayName: string;
             email: null | string;
         };
+        WebhookDeliveryPage: {
+            items: components["schemas"]["WebhookDeliveryView"][];
+            nextCursor: null | string;
+        };
+        WebhookDeliveryView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            deliveryId: string;
+            event: string;
+            action: string;
+            repository: string;
+            /** Format: int32 */
+            pullRequest: null | number | string;
+            branch: string;
+            workItemKey: null | string;
+            status: string;
+            detail: null | string;
+            /** Format: int32 */
+            attempts: number | string;
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: date-time */
+            processedAt: null | string;
+        };
         WorkItemDetail: {
             /** Format: uuid */
             id: string;
@@ -1332,6 +1419,21 @@ export interface components {
             nextCursor: null | string;
             /** Format: int32 */
             totalCount: number | string;
+        };
+        WorkItemPullRequest: {
+            repository: string;
+            /** Format: int32 */
+            number: number | string;
+            title: string;
+            url: string;
+            state: string;
+            headBranch: string;
+            baseBranch: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        WorkItemPullRequestList: {
+            items: components["schemas"]["WorkItemPullRequest"][];
         };
         WorkItemSummary: {
             /** Format: uuid */
@@ -1773,6 +1875,168 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReceiveGitHubWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListGitHubWebhookDeliveries: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveryPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListWorkItemPullRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workItemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemPullRequestList"];
                 };
             };
             /** @description Unauthorized */

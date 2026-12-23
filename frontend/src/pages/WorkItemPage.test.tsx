@@ -36,6 +36,7 @@ function withETag(body: unknown, etag: string, status = 200) {
 const historyPath = `GET /api/v1/work-items/${item.id}/history`
 const commentsPath = `GET /api/v1/work-items/${item.id}/comments`
 const docLinksPath = `GET /api/v1/work-items/${item.id}/doc-links`
+const pullRequestsPath = `GET /api/v1/work-items/${item.id}/pull-requests`
 
 function historyEvent(n: number, eventType: string, payload: unknown, occurredAt = item.updatedAt, displayName: string | null = 'Davit') {
   return {
@@ -57,6 +58,7 @@ function renderItem(handlers: Parameters<typeof fakeApi>[0] = {}, path = '/TRK/i
     [historyPath]: () => jsonResponse({ items: [createdEvent], nextCursor: null }),
     [commentsPath]: () => jsonResponse({ items: [], nextCursor: null }),
     [docLinksPath]: () => jsonResponse({ docs: 'ok', items: [] }),
+    [pullRequestsPath]: () => jsonResponse({ items: [] }),
     ...handlers,
   })
   return { ...renderApp({ path, tokens: validTokens, fetchFn }), fetchFn }
@@ -357,6 +359,32 @@ describe('WorkItemPage', () => {
       expect(rows[0]).toHaveTextContent('A former member changed status To Do → In Progress')
       expect(rows[1]).toHaveTextContent('Davit created this Story')
       expect(rows[1]?.querySelector('time')).toHaveAttribute('datetime', item.updatedAt)
+    })
+
+    it('credits GitHub with the pull request that moved the item (TREK-79)', async () => {
+      const moved = {
+        ...historyEvent(2, 'WorkItemStatusChanged', {
+          from: 'in_progress',
+          to: 'in_review',
+          via: { pullRequest: 52, url: 'https://github.com/acme/app/pull/52', branch: 'TRK-14-comments' },
+        }),
+        actor: { type: 'github', id: null, displayName: 'GitHub' },
+      }
+      const started = {
+        ...historyEvent(3, 'WorkItemStatusChanged', { from: 'todo', to: 'in_progress', via: { branch: 'TRK-14-comments' } }),
+        actor: { type: 'github', id: null, displayName: 'GitHub' },
+      }
+      renderItem({ [historyPath]: () => jsonResponse({ items: [moved, started, createdEvent], nextCursor: null }) })
+
+      const rows = await historyRows()
+
+      expect(rows[0]).toHaveTextContent('GitHub (PR #52) changed status In Progress → In Review')
+      expect(within(rows[0] as HTMLElement).getByRole('link', { name: 'pull request #52 on GitHub' })).toHaveAttribute(
+        'href',
+        'https://github.com/acme/app/pull/52',
+      )
+      expect(rows[1]).toHaveTextContent('GitHub (TRK-14-comments) changed status To Do → In Progress')
+      expect(within(rows[1] as HTMLElement).queryByRole('link')).not.toBeInTheDocument()
     })
 
     it('loads older events with the cursor', async () => {
@@ -753,6 +781,41 @@ describe('WorkItemPage', () => {
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the comments. Please try again.')
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Comments on items')
+    })
+  })
+
+  describe('pull requests (TREK-79)', () => {
+    it('lists the pull requests that name the item with their state', async () => {
+      renderItem({
+        [pullRequestsPath]: () =>
+          jsonResponse({
+            items: [
+              {
+                repository: 'acme/app',
+                number: 52,
+                title: 'TRK-14: Comments on items',
+                url: 'https://github.com/acme/app/pull/52',
+                state: 'merged',
+                headBranch: 'TRK-14-comments',
+                baseBranch: 'dev',
+                updatedAt: '2026-12-22T10:00:00Z',
+              },
+            ],
+          }),
+      })
+
+      const list = await screen.findByRole('list', { name: 'Pull requests' })
+      const row = within(list).getByRole('listitem')
+      expect(within(row).getByRole('link', { name: /#52 TRK-14: Comments on items/ })).toHaveAttribute('href', 'https://github.com/acme/app/pull/52')
+      expect(row).toHaveTextContent('acme/app · TRK-14-comments → dev')
+      expect(row).toHaveTextContent('Merged')
+    })
+
+    it('shows nothing while the item has no pull request', async () => {
+      renderItem()
+
+      await screen.findByRole('list', { name: 'History' })
+      expect(screen.queryByRole('heading', { name: 'Pull requests' })).not.toBeInTheDocument()
     })
   })
 
