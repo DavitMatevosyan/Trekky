@@ -89,14 +89,23 @@ describe('historySentence', () => {
 
 describe('actorName', () => {
   it('uses the current name', () => {
-    expect(actorName({ type: 'user', id: '0190a000-0000-7000-8000-0000000000aa', displayName: 'Davit' })).toBe('Davit')
+    expect(actorName({ type: 'user', id: '0190a000-0000-7000-8000-0000000000aa', displayName: 'Davit', via: null })).toBe('Davit')
   })
 
   it('says a former member when a user has left the organization', () => {
-    expect(actorName({ type: 'user', id: '0190a000-0000-7000-8000-0000000000aa', displayName: null })).toBe('A former member')
+    expect(actorName({ type: 'user', id: '0190a000-0000-7000-8000-0000000000aa', displayName: null, via: null })).toBe('A former member')
+  })
+
+  it('adds "via Assistant" to a change made through the desktop assistant', () => {
+    expect(actorName({ type: 'user', id: '0190a000-0000-7000-8000-0000000000aa', displayName: 'Davit', via: 'assistant' })).toBe(
+      'Davit (via Assistant)',
+    )
+    expect(actorName({ type: 'user', id: '0190a000-0000-7000-8000-0000000000aa', displayName: null, via: 'assistant' })).toBe(
+      'A former member (via Assistant)',
+    )
   })
 
   it('credits the app for a change no person made', () => {
-    expect(actorName({ type: 'system', id: null, displayName: null })).toBe('Trekky')
+    expect(actorName({ type: 'system', id: null, displayName: null, via: null })).toBe('Trekky')
   })
 })

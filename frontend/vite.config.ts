@@ -12,6 +12,9 @@ export default defineConfig({
     proxy: {
       '/api': 'http://localhost:5080',
       '/connect': 'http://localhost:5080',
+      // The MCP server on the same origin, as Caddy does in production (ADR-0045): it passes this Host on to the API,
+      // so a token issued at localhost:5173 (the desktop assistant's) is valid there too.
+      '/mcp': 'http://localhost:5070',
     },
   },
   test: {

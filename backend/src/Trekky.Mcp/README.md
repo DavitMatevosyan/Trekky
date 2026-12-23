@@ -26,7 +26,9 @@ Every request carries one of these in `Authorization`:
   printf '%s' 'bot-…:the-secret' | base64 -w0
   ```
 
-- **A person's Trekky access token:** `Bearer <token>`. The desktop assistant uses this (TREK-64).
+- **A person's Trekky access token:** `Bearer <token>`. The desktop assistant sends the signed-in user's assistant
+  token this way, a new one for each turn (TREK-64, ADR-0045). A bearer token may make at most 10 writes; bots are not
+  limited. In local dev, reach the server through Vite at `http://localhost:5173/mcp`, so the token's issuer matches.
 
 Rotating or revoking the bot's secret on the Members page stops the old one at once.
 

@@ -77,7 +77,7 @@ describe('tauriAssistant', () => {
     expect(shellInvoke.mock.calls).toEqual([['assistant_status'], ['assistant_open_sign_in'], ['assistant_stop_turn', { turnId: 7 }]])
   })
 
-  it('starts a turn with the prompt, the session and a channel that passes the events on', async () => {
+  it('starts a turn with the prompt, the session, the Trekky token and a channel that passes the events on', async () => {
     const shellInvoke = vi.fn().mockResolvedValue(3)
     const channels: ((event: AgentEvent) => void)[] = []
     const runner = tauriAssistant(shellInvoke, async (onEvent) => {
@@ -86,17 +86,22 @@ describe('tauriAssistant', () => {
     })
     const events: AgentEvent[] = []
 
-    await expect(runner.startTurn('Which bugs are open?', 'a-session', (event) => events.push(event))).resolves.toBe(3)
+    await expect(runner.startTurn('Which bugs are open?', 'a-session', 'assistant.jwt.token', (event) => events.push(event))).resolves.toBe(3)
     channels[0]?.({ kind: 'text', delta: 'Two.' })
 
-    expect(shellInvoke).toHaveBeenCalledWith('assistant_start_turn', { prompt: 'Which bugs are open?', sessionId: 'a-session', onEvent: 'channel-1' })
+    expect(shellInvoke).toHaveBeenCalledWith('assistant_start_turn', {
+      prompt: 'Which bugs are open?',
+      sessionId: 'a-session',
+      trekkyToken: 'assistant.jwt.token',
+      onEvent: 'channel-1',
+    })
     expect(events).toEqual([{ kind: 'text', delta: 'Two.' }])
   })
 
   it('turns the shell’s refusal into an AssistantStartError with its code', async () => {
     const runner = tauriAssistant(vi.fn().mockRejectedValue('not_installed'), async () => 'channel')
 
-    await expect(runner.startTurn('Hi', null, () => {})).rejects.toEqual(new AssistantStartError('not_installed'))
+    await expect(runner.startTurn('Hi', null, 'assistant.jwt.token', () => {})).rejects.toEqual(new AssistantStartError('not_installed'))
     await expect(runner.openSignIn()).rejects.toEqual(new AssistantStartError('not_installed'))
   })
 })

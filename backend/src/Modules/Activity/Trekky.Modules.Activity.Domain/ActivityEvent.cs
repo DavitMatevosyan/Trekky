@@ -8,6 +8,7 @@ internal sealed class ActivityEvent
 {
     public const int EventTypeMaxLength = 64;
     public const int ActorTypeMaxLength = 16;
+    public const int ActorViaMaxLength = 16;
     public const int EntityTypeMaxLength = 32;
     public const int EntityKeyMaxLength = 32;
 
@@ -24,6 +25,9 @@ internal sealed class ActivityEvent
     public string ActorType { get; init; } = string.Empty;
 
     public Guid? ActorId { get; init; }
+
+    /// <summary>What the user acted through, if not Trekky itself: <c>assistant</c> (ADR-0045).</summary>
+    public string? ActorVia { get; init; }
 
     public string EntityType { get; init; } = string.Empty;
 

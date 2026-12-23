@@ -95,11 +95,12 @@ pub struct TurnMetrics {
     pub usage: TurnUsage,
 }
 
-/// What the user asked, and the conversation to continue (if any).
+/// What the user asked, the conversation to continue (if any), and the Trekky token the turn's tools act with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TurnRequest {
     pub prompt: String,
     pub session_id: Option<SessionId>,
+    pub trekky_token: TrekkyToken,
 }
 
 /// A conversation id the agent gave out earlier: a UUID, checked before it goes on the agent's command line.
@@ -120,6 +121,42 @@ impl SessionId {
 
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+}
+
+/// The signed-in user's assistant token for one turn (TREK-64, ADR-0045): a JWT the web app got by token exchange,
+/// short-lived and limited to reading and editing work. It goes only into the MCP config file for the turn, never on
+/// a command line, into the environment or into a log; `Debug` hides it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct TrekkyToken(String);
+
+impl TrekkyToken {
+    /// The longest token accepted, in bytes; Trekky's access tokens are about 1 KB.
+    pub const MAX_LEN: usize = 8 * 1024;
+
+    /// Accepts only a JWT's shape: three non-empty base64url parts joined by dots, so nothing else from the page
+    /// reaches the config file.
+    pub fn parse(value: &str) -> Option<TrekkyToken> {
+        let parts: Vec<&str> = value.split('.').collect();
+        let valid = value.len() <= Self::MAX_LEN
+            && parts.len() == 3
+            && parts.iter().all(|part| {
+                !part.is_empty()
+                    && part
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            });
+        valid.then(|| TrekkyToken(value.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for TrekkyToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TrekkyToken(..)")
     }
 }
 
@@ -157,6 +194,8 @@ pub trait AgentProvider: Send + Sync {
     ) -> Result<Box<dyn RunningTurn>, StartError>;
     /// Lets the user sign in to the agent through the agent's own flow.
     fn open_sign_in(&self) -> Result<(), StartError>;
+    /// The app is closing and its turns are stopped: remove whatever a turn left behind, such as its token.
+    fn shut_down(&self) {}
 }
 
 /// Why a turn or the sign-in could not start.
@@ -198,6 +237,30 @@ mod tests {
             "0d5a2c3g-1b2c-4d5e-8f90-123456789abc",
         ] {
             assert_eq!(SessionId::parse(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn trekky_token_accepts_only_a_jwt_and_never_shows_it() {
+        let token =
+            TrekkyToken::parse("eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln-_x").expect("a JWT");
+        assert_eq!(
+            token.as_str(),
+            "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln-_x"
+        );
+        assert_eq!(format!("{token:?}"), "TrekkyToken(..)");
+        let long = format!("a.b.{}", "c".repeat(TrekkyToken::MAX_LEN));
+        for bad in [
+            "",
+            "a.b",
+            "a..c",
+            "a.b.c.d",
+            "a.b.c\"\r\n",
+            "a.b.c d",
+            "a.b.c=",
+            long.as_str(),
+        ] {
+            assert_eq!(TrekkyToken::parse(bad), None, "{bad:?}");
         }
     }
 

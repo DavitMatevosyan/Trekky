@@ -89,10 +89,10 @@ export function tauriAssistant(
         throw new AssistantStartError(typeof error === 'string' ? error : 'unknown')
       }
     },
-    startTurn: async (prompt, sessionId, onEvent) => {
+    startTurn: async (prompt, sessionId, trekkyToken, onEvent) => {
       const onEventChannel = await createChannel(onEvent)
       try {
-        return await invoke<number>('assistant_start_turn', { prompt, sessionId, onEvent: onEventChannel })
+        return await invoke<number>('assistant_start_turn', { prompt, sessionId, trekkyToken, onEvent: onEventChannel })
       } catch (error) {
         throw new AssistantStartError(typeof error === 'string' ? error : 'unknown')
       }

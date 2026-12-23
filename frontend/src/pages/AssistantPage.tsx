@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { ExternalLink } from '../components/Markdown.tsx'
 import { TextAreaField } from '../components/TextAreaField.tsx'
 import { Button } from '../components/ui/Button.tsx'
+import { useAuth } from '../auth/AuthContext.ts'
+import { AuthorizationError } from '../auth/oauthClient.ts'
 import { messages } from '../i18n/messages.ts'
 import { AssistantStartError, type AgentEvent, type AgentStatus, type AssistantRunner, type TurnMetrics } from '../platform/assistant.ts'
 import { usePlatform } from '../platform/PlatformContext.ts'
@@ -164,6 +166,7 @@ function applyEvent(turn: Turn, event: AgentEvent): Turn {
 }
 
 function Conversation({ runner, version }: { runner: AssistantRunner; version: string }) {
+  const { session } = useAuth()
   const m = messages.assistant
   const queryClient = useQueryClient()
   const [turns, setTurns] = useState<Turn[]>([])
@@ -216,7 +219,9 @@ function Conversation({ runner, version }: { runner: AssistantRunner; version: s
     promptRef.current?.focus()
     let ended = false
     try {
-      const turnId = await runner.startTurn(text, sessionId, (agentEvent) => {
+      // A fresh assistant token for every turn (ADR-0045): the Trekky tools act as this user, "via Assistant".
+      const trekkyToken = await session.assistantToken()
+      const turnId = await runner.startTurn(text, sessionId, trekkyToken, (agentEvent) => {
         if (agentEvent.kind === 'started') setSessionId(agentEvent.sessionId)
         if (agentEvent.kind === 'done' || agentEvent.kind === 'error') {
           ended = true
@@ -233,7 +238,9 @@ function Conversation({ runner, version }: { runner: AssistantRunner; version: s
       setTurnIds((current) => ({ ...current, [key]: turnId }))
     } catch (error) {
       busy.current = false
-      const code = error instanceof AssistantStartError ? error.code : 'start_failed'
+      // Trekky refused the exchange (signed out, revoked): sign in again. A server or network fault is just a failure.
+      const refused = error instanceof AuthorizationError && (error.status === 400 || error.status === 401)
+      const code = error instanceof AssistantStartError ? error.code : refused ? 'trekky_token' : 'start_failed'
       update(key, (turn) => ({ ...turn, state: 'error', error: m.errors(code, '') }))
       // The question stays in the box, to send again.
       setPrompt((current) => current || text)

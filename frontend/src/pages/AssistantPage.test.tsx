@@ -4,7 +4,7 @@ import type { AgentStatus, AssistantRunner, TurnMetrics } from '../platform/assi
 import { AssistantStartError } from '../platform/assistant.ts'
 import { createDesktopPlatform } from '../platform/desktop/desktopPlatform.ts'
 import { fakeAssistant, fakeDesktopShell, type FakeAssistant } from '../test/fakeDesktopShell.ts'
-import { fakeApi, renderApp, validTokens } from '../test/renderApp.tsx'
+import { fakeApi, jsonResponse, renderApp, requestsTo, validTokens } from '../test/renderApp.tsx'
 
 const SESSION = '0d5a2c3e-1b2c-4d5e-8f90-123456789abc'
 
@@ -15,10 +15,14 @@ const metrics: TurnMetrics = {
   usage: { inputTokens: 2, outputTokens: 15, cacheReadTokens: 0, cacheCreationTokens: 1215, costUsd: 0.00025 },
 }
 
-function renderAssistant(assistant: FakeAssistant) {
+/** The assistant token the token endpoint gives out in these tests (ADR-0045). */
+const ASSISTANT_TOKEN = 'eyJhbGciOiJSUzI1NiJ9.eyJ2aWEiOiJhc3Npc3RhbnQifQ.c2ln'
+
+function renderAssistant(assistant: FakeAssistant, tokenEndpoint = () => jsonResponse({ access_token: ASSISTANT_TOKEN, expires_in: 600 })) {
   const shell = fakeDesktopShell({ assistant })
   const platform = createDesktopPlatform({ url: 'https://trekky.example.com', change: vi.fn() }, shell, 'refresh-1')
-  return { ...renderApp({ path: '/assistant', fetchFn: fakeApi(), tokens: validTokens, platform }), shell }
+  const fetchFn = fakeApi({ 'POST /connect/token': tokenEndpoint })
+  return { ...renderApp({ path: '/assistant', fetchFn, tokens: validTokens, platform }), shell }
 }
 
 /** The turn a test started, or a failure naming it. */
@@ -161,6 +165,38 @@ describe('AssistantPage', () => {
     act(() => turnAt(assistant, 0).send({ kind: 'error', code: 'not_signed_in', message: 'Not logged in · Please run /login', metrics }))
 
     expect(await screen.findByRole('heading', { name: 'Sign in to Claude Code' })).toBeInTheDocument()
+  })
+
+  it('starts every turn with a fresh assistant token exchanged for the user’s own', async () => {
+    const assistant = fakeAssistant()
+    const { fetchFn } = renderAssistant(assistant)
+
+    await userEvent.type(await screen.findByLabelText('Ask Trekky Assistant'), 'Hi')
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(assistant.turns).toHaveLength(1))
+
+    expect(turnAt(assistant, 0).trekkyToken).toBe(ASSISTANT_TOKEN)
+    const exchanges = requestsTo(fetchFn, 'POST /connect/token')
+    expect(exchanges).toHaveLength(1)
+    const form = new URLSearchParams(await exchanges[0]?.text())
+    expect(Object.fromEntries(form)).toEqual({
+      client_id: 'trekky-desktop',
+      grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+      subject_token: validTokens.accessToken,
+      subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+    })
+  })
+
+  it('says so when Trekky will not give the assistant a token, and starts no turn', async () => {
+    const assistant = fakeAssistant()
+    renderAssistant(assistant, () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 }))
+
+    await userEvent.type(await screen.findByLabelText('Ask Trekky Assistant'), 'Hi')
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Trekky could not sign the assistant in for you.'))
+    expect(assistant.startTurn).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Ask Trekky Assistant')).toHaveValue('Hi')
   })
 
   it('shows why a turn could not start', async () => {

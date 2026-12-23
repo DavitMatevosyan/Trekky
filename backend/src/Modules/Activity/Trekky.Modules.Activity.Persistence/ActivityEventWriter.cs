@@ -15,11 +15,11 @@ internal sealed class ActivityEventWriter(ActivityDbContext db)
         return db.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO activity.activity_events
-                (event_id, org_id, event_type, schema_version, occurred_at, actor_type, actor_id,
+                (event_id, org_id, event_type, schema_version, occurred_at, actor_type, actor_id, actor_via,
                  entity_type, entity_id, entity_key, project_id, payload)
             VALUES
                 ({activity.EventId}, {activity.OrgId}, {activity.EventType}, {activity.SchemaVersion}, {activity.OccurredAt},
-                 {activity.ActorType}, {activity.ActorId}, {activity.EntityType}, {activity.EntityId}, {activity.EntityKey},
+                 {activity.ActorType}, {activity.ActorId}, {activity.ActorVia}, {activity.EntityType}, {activity.EntityId}, {activity.EntityKey},
                  {activity.ProjectId}, CAST({activity.Payload} AS jsonb))
             ON CONFLICT (event_id) DO NOTHING
             """,

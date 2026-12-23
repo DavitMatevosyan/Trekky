@@ -9,10 +9,17 @@ export interface AssistantRunner {
   /** Opens a terminal running the agent, where the user signs in through the agent's own flow. */
   openSignIn(): Promise<void>
   /**
-   * Starts a turn; `sessionId` (from an earlier `started` event) continues that conversation. Events go to `onEvent`
-   * until a `done` or `error`. Resolves with the turn's id; rejects with a {@link AssistantStartError}.
+   * Starts a turn; `sessionId` (from an earlier `started` event) continues that conversation, and `trekkyToken` is the
+   * signed-in user's assistant token for this turn (`AuthSession.assistantToken()`, ADR-0045): the Trekky tools act as
+   * the user with it. Events go to `onEvent` until a `done` or `error`. Resolves with the turn's id; rejects with a
+   * {@link AssistantStartError}.
    */
-  startTurn(prompt: string, sessionId: string | null, onEvent: (event: AgentEvent) => void): Promise<number>
+  startTurn(
+    prompt: string,
+    sessionId: string | null,
+    trekkyToken: string,
+    onEvent: (event: AgentEvent) => void,
+  ): Promise<number>
   /** Stops a running turn; its last event is an `error` with code `stopped`. */
   stopTurn(turnId: number): Promise<void>
 }
@@ -49,8 +56,8 @@ export type AgentEvent =
   | { kind: 'error'; code: AgentErrorCode; message: string; metrics: TurnMetrics }
 
 /**
- * Why a turn did not start: `not_installed`, `no_server`, `invalid_prompt`, `invalid_session` or `start_failed`
- * (`desktop/src-tauri/src/assistant`).
+ * Why a turn did not start: `not_installed`, `no_server`, `invalid_prompt`, `invalid_session`, `invalid_token`, `busy`,
+ * `closing` (the app is closing or updating) or `start_failed` (`desktop/src-tauri/src/assistant`).
  */
 export class AssistantStartError extends Error {
   constructor(readonly code: string) {

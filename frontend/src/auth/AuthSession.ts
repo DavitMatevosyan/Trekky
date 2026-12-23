@@ -1,6 +1,6 @@
 import type { Platform } from '../platform/Platform.ts'
 import { createWebPlatform } from '../platform/webPlatform.ts'
-import { AuthorizationError, completeAuthorization, refreshTokens } from './oauthClient.ts'
+import { AuthorizationError, completeAuthorization, exchangeForAssistantToken, refreshTokens } from './oauthClient.ts'
 import type { Tokens } from './Tokens.ts'
 
 /** Refresh this long before the access token expires, so requests never race the expiry. */
@@ -128,6 +128,16 @@ export class AuthSession {
     const { tokens, returnTo } = await completeAuthorization(params, { platform: this.platform, fetchFn: this.fetchFn, now: this.now })
     this.setTokens(tokens)
     return returnTo
+  }
+
+  /**
+   * A fresh assistant token for one turn of the desktop assistant (TREK-64, ADR-0045), exchanged for the current access
+   * token. Only the desktop client may exchange; it is never stored. Throws AuthorizationError when signed out or refused.
+   */
+  async assistantToken(): Promise<string> {
+    const token = await this.validAccessToken()
+    if (token === null) throw new AuthorizationError('Not signed in.', { loginRequired: true, status: 401 })
+    return exchangeForAssistantToken(token, this.platform, this.fetchFn, this.now)
   }
 
   /** `fetch` for the API: adds the bearer token, and on 401 refreshes once and retries. */

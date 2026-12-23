@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Trekky.Persistence.Tenancy;
+using Trekky.SharedKernel;
 
 namespace Trekky.Persistence.Tests;
 
@@ -61,9 +62,34 @@ public sealed class TenantContextTests
         Assert.Null(tenant.OrgId);
     }
 
+    [Fact]
+    public async Task Middleware_sets_the_actor_from_an_assistant_tokens_via_and_subject()
+    {
+        var userId = Guid.CreateVersion7();
+
+        var (_, actor) = await RunWithActorAsync(
+            new Claim(TrekkyClaimTypes.Subject, userId.ToString()), new Claim(TrekkyClaimTypes.Via, AssistantToken.Via));
+
+        Assert.Equal(userId, actor.UserId);
+        Assert.Equal("assistant", actor.Via);
+    }
+
+    [Fact]
+    public async Task Middleware_leaves_the_actor_empty_for_a_token_without_via()
+    {
+        var (_, actor) = await RunWithActorAsync(new Claim(TrekkyClaimTypes.Subject, Guid.CreateVersion7().ToString()));
+
+        Assert.Null(actor.UserId);
+        Assert.Null(actor.Via);
+    }
+
     private static async Task<TenantContext> RunMiddlewareAsync(params Claim[] claims)
+        => (await RunWithActorAsync(claims)).Tenant;
+
+    private static async Task<(TenantContext Tenant, RequestActor Actor)> RunWithActorAsync(params Claim[] claims)
     {
         var tenant = new TenantContext();
+        var actor = new RequestActor();
         var context = new DefaultHttpContext
         {
             User = new ClaimsPrincipal(new ClaimsIdentity(claims, authenticationType: "test")),
@@ -75,9 +101,9 @@ public sealed class TenantContextTests
             return Task.CompletedTask;
         });
 
-        await middleware.InvokeAsync(context, tenant);
+        await middleware.InvokeAsync(context, tenant, actor);
 
         Assert.True(nextCalled);
-        return tenant;
+        return (tenant, actor);
     }
 }

@@ -43,7 +43,7 @@ function historyEvent(n: number, eventType: string, payload: unknown, occurredAt
     eventType,
     schemaVersion: 1,
     occurredAt,
-    actor: { type: 'user', id: '0190a000-0000-7000-8000-0000000000aa', displayName },
+    actor: { type: 'user', id: '0190a000-0000-7000-8000-0000000000aa', displayName, via: null },
     entity: { type: 'work_item', id: item.id, key: item.key },
     payload,
   }

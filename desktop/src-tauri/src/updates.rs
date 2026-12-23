@@ -7,7 +7,7 @@
 //! verifies the update and writes "verified <version>" there instead of running the installer (desktop/e2e).
 
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::{Updater, UpdaterExt};
 
 /// What the web app shows about an available update.
@@ -56,10 +56,22 @@ pub async fn install(app: &AppHandle) -> Result<(), String> {
         return writeln!(file, "verified {}", update.version).map_err(|error| error.to_string());
     }
 
-    update
-        .download_and_install(|_chunk, _total| {}, || {})
+    let bytes = update
+        .download(|_chunk, _total| {}, || {})
         .await
         .map_err(|error| error.to_string())?;
+    // On Windows the install ends the process at once, without the exit event: stop the assistant's turns and remove
+    // a running turn's token first (ADR-0045).
+    if let Some(assistant) = app.try_state::<crate::assistant::Assistant>() {
+        assistant.shut_down();
+    }
+    if let Err(error) = update.install(bytes) {
+        // Still running, so the assistant may work again.
+        if let Some(assistant) = app.try_state::<crate::assistant::Assistant>() {
+            assistant.resume();
+        }
+        return Err(error.to_string());
+    }
     app.restart()
 }
 

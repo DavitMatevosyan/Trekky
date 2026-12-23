@@ -40,6 +40,8 @@ internal static class DesktopClient
                 Permissions.Endpoints.Revocation,
                 Permissions.GrantTypes.AuthorizationCode,
                 Permissions.GrantTypes.RefreshToken,
+                // The assistant's per-turn token (TREK-64, ADR-0045); the web client has no assistant (ADR-0031).
+                Permissions.GrantTypes.TokenExchange,
                 Permissions.ResponseTypes.Code,
                 Permissions.Scopes.Email,
                 Permissions.Scopes.Profile,

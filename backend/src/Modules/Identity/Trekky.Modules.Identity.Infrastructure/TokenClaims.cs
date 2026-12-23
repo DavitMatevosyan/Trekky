@@ -8,7 +8,10 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Trekky.Modules.Identity.Infrastructure;
 
-/// <summary>The claims Trekky issues (ADR-0003): <c>sub</c>, <c>org_id</c>, <c>role</c>, <c>email</c>, <c>name</c>.</summary>
+/// <summary>
+/// The claims Trekky issues (ADR-0003): <c>sub</c>, <c>org_id</c>, <c>role</c>, <c>email</c>, <c>name</c>, and <c>via</c> on an
+/// assistant token (ADR-0045).
+/// </summary>
 internal static class TokenClaims
 {
     /// <summary>A fresh identity for the authorization endpoint.</summary>
@@ -49,7 +52,7 @@ internal static class TokenClaims
             Claims.Subject => [Destinations.AccessToken, Destinations.IdentityToken],
             Claims.Name when claim.Subject?.HasScope(Scopes.Profile) == true => [Destinations.AccessToken, Destinations.IdentityToken],
             Claims.Email when claim.Subject?.HasScope(Scopes.Email) == true => [Destinations.AccessToken, Destinations.IdentityToken],
-            Claims.Name or Claims.Email or Claims.Role or TrekkyClaimTypes.OrgId => [Destinations.AccessToken],
+            Claims.Name or Claims.Email or Claims.Role or TrekkyClaimTypes.OrgId or TrekkyClaimTypes.Via => [Destinations.AccessToken],
             _ => [],
         };
 }
