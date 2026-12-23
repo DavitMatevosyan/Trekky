@@ -47,8 +47,9 @@ exchange, RFC 8693, at `/connect/token`), and the agent gets it only through the
   app data. It deletes the file when the turn ends or fails to start, when the app closes or installs an update (no
   turn starts after that, unless the install fails), and on the next start after a kill, a crash or a logoff. The
   token never goes on a command line, into the agent's environment (ADR-0031 leaves that unchanged) or into a log.
-- **Same origin in dev:** Vite proxies `/mcp` to the local MCP server, as Caddy does in production, so a token issued
-  at `localhost:5173` is valid there. This closes ADR-0039's open dev point.
+- **Same origin in dev:** Vite proxies `/mcp` to the local MCP server, as Caddy does in production, with the API's
+  Host (`localhost:5080`), the one Vite's `/connect` proxy gives the API, so a token issued through
+  `localhost:5173` has the issuer the API expects. This closes ADR-0039's open dev point.
 
 ## Consequences
 
